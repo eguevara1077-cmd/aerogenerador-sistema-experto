@@ -1,0 +1,21 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# ---- Caché regenerable del Global Wind Atlas (GeoTIFF descargados, ~20 MB c/u) ----
+analisis/datos/gwa_cache/
+
+# ---- Material histórico pesado y binarios (no se versionan) ----
+/tesisedwin/
+/proyecto.pdf
+
+# ---- Artefacto accidental de Windows (nombre de dispositivo reservado) ----
+/nul
+
+# ---- Varios ----
+.DS_Store
+Thumbs.db
+*.log

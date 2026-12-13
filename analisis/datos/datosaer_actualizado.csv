@@ -1,0 +1,21 @@
+TIPO,SALIDA,PALAS,ROTOR,TORRE,CUT_IN_MS,RATED_WS_MS,FABRICANTE,FUENTE
+Primus Air 40,0.4,3,1.17,10.0,3.0,12.5,Primus Windpower,popsci.com/gear/best-home-wind-turbines
+SWIFT,1.0,5,2.1,13.0,5.0,14.0,Renewable Devices,NatLabRockies/turbine-models SWIFT_1kW_2.1
+Skystream 3.7,2.1,3,3.72,15.0,3.0,13.0,Xzeres/Southwest Windpower,NatLabRockies/turbine-models Skystream3.7
+Proven / Kingspan KW2.5,2.5,3,3.5,11.0,2.5,12.0,Kingspan Wind,provenenergy.co.uk
+Britwind H5 (R9000),5.0,3,5.5,15.0,3.0,11.0,Britwind,britwind H5 R9000 spec
+Bergey Excel 10,10.0,3,7.0,30.0,2.5,11.0,Bergey Windpower,bergey.com/products/excel-10
+Bergey Excel 15,15.6,3,9.6,24.0,2.5,11.0,Bergey Windpower,bergey.com/products/excel-15
+Jacobs 31-20,12.0,3,9.45,30.0,3.5,12.0,Wind Turbine Industries,NatLabRockies/turbine-models Jacobs31-20
+Distributed Wind DW20,20.0,3,12.4,30.0,3.0,11.0,Distributed Wind,NatLabRockies/turbine-models 2019COE_DW20
+Endurance E-3120,50.0,3,19.2,30.5,3.5,10.0,Endurance Wind Power,en.wind-turbine-models.com/turbines/372-endurance-e-3120
+Northern Power NPS 100C-24,95.0,3,24.4,37.0,3.5,12.0,Northern Power Systems,northernpower.com NPS100C-24 brochure
+Vestas V27,225.0,3,27.0,31.5,3.0,15.5,Vestas,natlabrockies.github.io turbine-models V27
+EWT DW54,500.0,3,54.0,50.0,3.0,11.0,EWT DirectWind,ewtdirectwind.com DW54 500kW
+EWT DW61-1MW,1000.0,3,61.0,75.0,3.0,11.0,EWT DirectWind,ewtdirectwind.com DirectWind brochure 250kW-1MW
+Enercon E-138 EP3,4260.0,3,138.0,111.0,2.5,12.0,Enercon,enercon.de E-138 EP3 technical data
+Vestas V150-4.0MW,4000.0,3,150.0,105.0,3.0,12.0,Vestas,Vestas Performance Spec 0067-7067 V09 (curva real)
+Vestas V163-4.5MW,4500.0,3,163.0,119.0,3.0,11.0,Vestas,vestas.com V163-4.5MW
+Nordex N163/5.X,5500.0,3,163.0,148.0,3.0,12.0,Nordex,nordex-online.com N163/5.X
+Vestas V150-6.0MW,6000.0,3,150.0,155.0,3.0,13.0,Vestas,vestas.com V150-6.0MW
+GW70/1500,1500.0,3,70.0,65.0,3.0,11.0,Goldwind,goldwind GW70/1500 (curva representativa clase 1.5MW)

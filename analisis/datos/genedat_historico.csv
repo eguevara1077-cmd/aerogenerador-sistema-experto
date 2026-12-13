@@ -1,0 +1,48 @@
+﻿tipo,salida,palas,rotor,torre,rapidezv,cortev,precio,duracion,empresa,pais
+T750103 Thermax,0.1,3,0.75,10,10,3,500,10,Thermax Corporatio,Hola da
+Wi dseeker II Thermax Corporatio,0.2,3,1.52,20,10,3,500,10,Thermax Corporatio,Hola da
+AIRI dustrial,0.3,3,1.14,10,12.5,3,500,10,South West Wi d Power I c.,USA
+AEROMAX,0.3,3,1.14,10,12.5,3,500,10,Aeromax I c.,USA
+Air 403 12V Power I c.,0.4,3,1.15,12,12.5,2.7,549,10,South West Wi d Power I c.,USA
+AEROMAX,0.5,3,1.16,10,12.8,3,600,10,Aeromax I c.,USA
+Wi dseeker,0.5,3,1.52,10,12.5,2,1050,10,South West Wi d Power I c.,USA
+AEROMAX,0.6,3,1.16,12,12.8,3,1200,10,Aeromax I c.,USA
+Wi d Baro  750 XLM Su tara E ergy,0.7,3,1.88,20,13.5,3,1100,20,Wi d Baro  Corporatio,Alema ia
+WG/WP - 800-12 Wi d Turbi e,0.8,3,1.7,20,13,3,1245,20,Alter ative Power Systems AAPS,USA - Sa  Diego
+Whisper H900 Power I c.,0.9,3,1.75,20,13.5,3,1600,20,Alter ative Power Systems AAPS,USA
+Whisper H100 Power I c.,1,3,2.1,20,13,3,2600,20,Alter ative Power Systems AAPS,USA
+BWC2000-R Power Systems,2,3,3,30,13.2,3,2000,10,Bergey Wi dpower Compa y I c.,USA
+Whisper 3000 Power I c.,3,3,3,20,14,3,5000,20,Alter ative Power Systems AAPS,USA
+WG5X5-LV World Power,4,3,5,26,12,3,5500,10,World Power Tech ologies; I c.,Austria
+WG5X5-HV World Power,5,3,5,26,12,3,5500,10,World Power Tech ologies; I c.,Austria
+BWC EXCELR* Bergey Wi d Power,8,3,7,37,13,3,6000,10,Bergey Wi dpower Compa y I c.,USA
+BWC EXCEL-S** Bergey Wi d Power,10,3,7,37,13,3,6500,10,Bergey Wi dpower Compa y I c.,USA
+8/12 Geared Versio  Atla tic Orie t Wi d,12,3,8,30,11,3,10000,10,South West Wi d Power I c.,USA
+BWC 1500 - PD+ Bergey Wi d Power,15,3,8,30,12.5,3,12000,10,Bergey Wi dpower Compa y I c.,USA
+HE 1000 H-E ergiesysteme,20,3,10,30,12,4.5,58000,10,H-E ergiesysteme,Austria
+10/24 Lagerwey va  de Loe horst,30,3,10.6,30,12,4,69500,10,Lagerwey va  de Loe horst,Alema ia
+225/40+W Tec ical Data,40,3,29.6,43.7,25,3,80000,20,Bouma Wi de ergie,Polo ia
+15/50 Atla tic Orie t Wi d,50,3,15,35,11,3,79000,10,EG Mico  USA I c.,USA - Illi ois
+WPS 16 A/SM 60 Pole ko,60,3,16,30,13,3.7,141000,10,Pole ko,Polo ia
+16m - 70kW Bouma Wi de ergie BV,70,3,16,30,14,4,140000,10,Bouma Wi de ergie,Austria
+Lagerwey 18/80 Adva ced Wi d Tech ologies,80,3,16,40,14,4.2,150000,10,Lagerwey va  de Loe horst,Alema ia
+Pio er I VAWT,90,3,15,40,14,5,325000,10,Polymari,Polo ia
+orth Wi d 100 Power Systems,100,3,19,35,13,3,400000,20,orther  Power Systems,USA - Waitsfield
+43/600  ordex Wi d,125,3,43,50,14,3,500000,10,ordex I c.,USA
+Multi - power 44  EG Mico,150,3,44,50,16,3,600000,10,EG Mico  USA I c.,USA - Illi ois
+Multi - Power 48  EG Mico  Wi d Turbi es,200,3,48.2,55,16,3,700000,10,EG Mico  USA I c.,USA - Illi ois
+29/250 kW - Tech ical Data,250,3,29.7,50,15.5,3,1000000,20,ordex I c.,USA
+MWT - 300 Mitsubishi Wi d Turbi es,300,3,29,40,14.4,3,2000000,10,Mitsubishi Heavy I dustries America,USA - Califor ia
+600e Tacke Wi de ergie Wi d Turbi es,350,3,46,70,13.5,3,3000000,10,Vestas-America  Wi d Tech ology I c.,USA - Califor ia
+Mega - Power 64  EG Mico  Wi d Turbi es,400,3,64,70,16,3,5000000,10,EG Mico  USA I c.,USA - Illi ois
+MWT - 500 Mitsubtshi Heavy I dustries,450,3,41,50,12.7,3,5600000,20,Mitsubishi Heavy I dustries America,USA - Califor ia
+WTC500 Wi d Turbi e AWEA Corporate Member,500,3,44,60,12,3,6000000,20,The Wi d Turbi e Compa y,USA - Washi gto
+Z-43 (Zo d) Wi d Turbi es AWEA Corporate Member,550,3,43,40,11.9,3,7000000,20,Ero  Wi d Corporatio,USA - Califor ia
+43/600 kW Tec ical Data  ordex Wi d Turbi es,600,3,43,60,13,3,8000000,20,ordex I c.,USA
+V47 Vestas Wi d Turbi es,650,3,47,65,13.5,3,9000000,20,Vestas-America  Wi d Tech ology I c.,USA - Califor ia
+Multi Power 44  EG Mico  Wi d Turbi es,700,3,44,50,16,3,10000000,20,EG Mico  USA I c.,USA - Illi ois
+Multi Power 48  EG Mico  Wi d Turbi es,750,3,44,50,16,3,11000000,20,EG Mico  USA I c.,USA - Illi ois
+50/800 kW Tec ical Data  ordex Wi d Turbi es,800,3,50,70,15,3,12000000,20,ordex I c.,USA
+54/1000 kW Tec ical Data  ordex Wi d Turbi es,1000,3,54,70,14,3,17000000,20,ordex I c.,USA
+60/1300 kW Tec ical Data  ordex Wi d Turbi es,1300,3,60,69,15,3,22000000,20,ordex I c.,USA
+80/2500 kW Tec ical Data  ordex Wi d Turbi es,2500,3,80,100,14,3,60000000,20,ordex I c.,USA

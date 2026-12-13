@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Diseño de Aerogeneradores — cualquier sitio</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root{--bg:#0e151d;--bg2:#0b1119;--card:#16212d;--card2:#0f1a24;--acc:#2dd4bf;--acc2:#38bdf8;
+        --orange:#f59e0b;--txt:#e6edf3;--mut:#8b9bb0;--line:#243244;--good:#34d399;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt);line-height:1.5}
+  header{padding:16px 24px;background:linear-gradient(90deg,#0b2a2e,#0b2230);border-bottom:1px solid var(--line);
+         display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  header h1{margin:0;font-size:19px}
+  header .sub{color:var(--mut);font-size:12px}
+  nav{margin-left:auto;display:flex;gap:6px}
+  nav button{background:#0d1620;border:1px solid var(--line);color:var(--mut);padding:7px 14px;border-radius:8px;cursor:pointer;font-size:13px}
+  nav button.active{background:var(--acc);color:#06231f;border-color:var(--acc);font-weight:700}
+  main{padding:18px 24px;max-width:1280px;margin:0 auto}
+  .grid{display:grid;grid-template-columns:1fr 1.25fr;gap:18px;align-items:start}
+  @media(max-width:940px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:18px}
+  .card h2{margin:0 0 12px;font-size:14px;color:var(--acc);letter-spacing:.3px;text-transform:uppercase}
+  .card h3{margin:14px 0 8px;font-size:13px;color:var(--acc2)}
+  .mapbox{position:relative;display:block;width:100%}
+  .mapbox img{width:100%;border-radius:8px;display:block}
+  #map{height:320px;border-radius:8px;overflow:hidden;z-index:0}
+  .leaflet-popup-content a{color:#0b6}
+  .marker{position:absolute;width:15px;height:15px;margin:-8px 0 0 -8px;border-radius:50%;
+          background:var(--acc2);border:2px solid #fff;cursor:pointer;box-shadow:0 0 0 2px rgba(0,0,0,.45);transition:.15s}
+  .marker.real{background:var(--orange)}
+  .marker:hover,.marker.sel{transform:scale(1.5);background:var(--acc)}
+  label{display:block;font-size:12px;color:var(--mut);margin:10px 0 4px}
+  input,select{width:100%;padding:9px 10px;background:#0d1620;border:1px solid #2b3b4e;color:var(--txt);border-radius:7px;font-size:14px}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+  button.primary{margin-top:14px;width:100%;padding:11px;background:var(--acc);color:#06231f;border:0;border-radius:8px;font-weight:700;font-size:14px;cursor:pointer}
+  button.primary:hover{background:#4fe6d4}
+  .legend{color:var(--mut);font-size:11px;margin-top:10px}
+  .kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .kpi{background:var(--card2);border:1px solid var(--line);border-radius:9px;padding:10px 12px}
+  .kpi .v{font-size:19px;font-weight:700;color:var(--acc)}
+  .kpi .l{font-size:11px;color:var(--mut)}
+  .turbine{margin-top:12px;padding:12px;background:#09261f;border:1px solid #16463a;border-radius:9px}
+  .turbine .name{font-size:16px;font-weight:700;color:#5eead4}
+  .turbine .meta{font-size:12px;color:var(--mut);margin-top:4px}
+  table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}
+  th,td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--line)}
+  th{color:var(--mut);font-weight:600;position:sticky;top:0;background:var(--card)}
+  td:first-child,th:first-child{text-align:left}
+  canvas{width:100%;display:block;margin-top:10px}
+  .note{color:var(--mut);font-size:12px;margin-top:10px}
+  .pill{display:inline-block;font-size:10px;padding:2px 8px;border-radius:20px;background:#1f3a2e;color:#5eead4;margin-left:6px}
+  .pill.warn{background:#3a2c17;color:#f6c177}
+  .tabla-cat tbody tr{cursor:pointer}
+  .tabla-cat tbody tr:hover{background:#0d1a24}
+  .tabla-cat tbody tr.sel{background:#09261f}
+  .hidden{display:none}
+  .foot{color:var(--mut);font-size:11px;margin-top:8px}
+  .swatch{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:middle}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>🌬️ Diseño de Aerogeneradores</h1>
+    <div class="sub">Sistema experto + simulación · para cualquier sitio del mundo · ejemplo con datos reales de Imbabura (UTN, 2000)</div>
+  </div>
+  <nav>
+    <button id="navDiseno" class="active" onclick="mostrar('diseno')">Diseño por sitio</button>
+    <button id="navAsistente" onclick="mostrar('asistente')">Asistente IA</button>
+    <button id="navCatalogo" onclick="mostrar('catalogo')">Catálogo</button>
+    <button id="navMetodo" onclick="mostrar('metodo')">Método</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ========== DISEÑO ========== -->
+  <section id="secDiseno">
+    <div class="grid">
+      <!-- Columna izquierda: entrada -->
+      <div>
+        <div class="card">
+          <h2>1 · Selecciona un sitio</h2>
+          <div style="display:flex;gap:8px;margin-bottom:8px">
+            <input id="buscar" type="text" placeholder="Buscar lugar: Loja, Ecuador" style="flex:1" onkeydown="if(event.key==='Enter')buscarLugar()">
+            <button class="primary" style="width:auto;margin:0;padding:9px 14px;white-space:nowrap" onclick="buscarLugar()">Buscar</button>
+          </div>
+          <div class="legend" id="buscarResultados" style="margin-bottom:8px"></div>
+          <div id="map"></div>
+          <div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:6px">
+            <div style="flex:1"><label>Nombre del sitio (cualquier lugar del mundo)</label><input id="nombreSitio" type="text" placeholder="Ej.: La Paz, Madrid, Punta Arenas…" onkeydown="if(event.key==='Enter')resolverSitio()"></div>
+            <button class="primary" style="width:auto;margin:0;padding:9px 14px;white-space:nowrap" onclick="resolverSitio()">Buscar sitio</button>
+          </div>
+          <div class="legend" id="sitioMsg" style="margin-bottom:8px"></div>
+          <div class="legend" id="nombreResultados" style="margin-bottom:8px"></div>
+          <div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:6px">
+            <div style="flex:1"><label>Latitud</label><input id="lat" type="number" step="0.0001" placeholder="0.2333"></div>
+            <div style="flex:1"><label>Longitud</label><input id="lon" type="number" step="0.0001" placeholder="-78.2667"></div>
+            <button class="primary" style="width:auto;margin:0;padding:9px 14px;white-space:nowrap" onclick="sincronizarDesdeCampos()">Resolver por coordenadas</button>
+          </div>
+          <div class="legend" id="coordMsg" style="margin-bottom:8px"></div>
+          <div class="row3">
+            <div><label>Viento medio (m/s)</label><input id="viento" type="number" step="0.1" value="4.56"></div>
+            <div><label>Temperatura (°C)</label><input id="temp" type="number" step="0.1" value="13.7"></div>
+            <div><label>Altura s.n.m. (m)</label><input id="altura" type="number" step="10" value="2500"></div>
+          </div>
+          <button class="primary" onclick="recalcular()">Calcular diseño y simular</button>
+          <div class="legend"><b>Haz clic en el mapa</b> (o arrastra el marcador) para tomar coordenadas y resolver el sitio · los marcadores son ejemplos de Imbabura (Miraval = datos reales 1999) · requiere internet</div>
+        </div>
+
+        <div class="card">
+          <h2>Sitio nuevo (cualquier lugar del mundo)</h2>
+          <div class="note">El motor sirve para cualquier sitio. Carga los datos de viento de tu lugar
+            (CSV con una columna <code>velocidad</code>; opcionales <code>temperatura</code> y <code>mes</code>).
+            El factor K de Weibull se estima de tus propios datos.</div>
+          <label>Datos de viento (.csv)</label>
+          <input id="fileViento" type="file" accept=".csv,text/csv">
+          <div class="note" style="margin-top:4px">¿Sin datos a mano? <a href="#" onclick="descargarEjemploCSV();return false;">Descarga un CSV de ejemplo</a> y vuélvelo a cargar.</div>
+          <div class="note" id="cargaEstado" style="margin-top:8px"></div>
+        </div>
+
+        <div class="card">
+          <h2>Turbina</h2>
+          <label>Modelo (automático = recomendado por el experto)</label>
+          <select id="selModelo" onchange="recalcular(true)">
+            <option value="">— Recomendado por el experto —</option>
+          </select>
+          <div class="turbine">
+            <div class="name" id="tName">—</div>
+            <div class="meta" id="tMeta">Selecciona un sitio y pulsa calcular</div>
+          </div>
+          <h3>Curva de potencia</h3>
+          <canvas id="curvaChart" height="150"></canvas>
+          <div class="note" id="curvaNota"></div>
+        </div>
+
+        <div class="card">
+          <h2>Parque / utility-scale <span class="pill">ruta física</span></h2>
+          <div class="note">Dimensiona por <b>potencia objetivo</b> (elige la máquina del catálogo) o por
+            <b>diámetro de rotor</b>. Usa la curva real del fabricante cuando existe y un modelo Cp si no.
+            Reproduce casos reales como el Parque Eólico Villonaco (11 × GW70/1500, 12.7 m/s, 2700 m).
+            Usa el viento, temperatura y altura de arriba.</div>
+          <div class="row3">
+            <div><label>Potencia objetivo (kW)</label><input id="pObjetivo" type="number" step="50" value="1500"></div>
+            <div><label>N.º de turbinas</label><input id="nTurbinas" type="number" step="1" value="11"></div>
+            <div><label>Pérdidas de parque (%)</label><input id="perdidas" type="number" step="1" value="18"></div>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button class="primary" style="margin:0" onclick="calcularParque('potencia')">Por potencia objetivo</button>
+            <button class="primary" style="margin:0" onclick="calcularParque('rotor')">Por diámetro de rotor…</button>
+          </div>
+          <div class="row3" id="rotorFila" style="display:none;margin-top:8px">
+            <div><label>Diámetro rotor (m)</label><input id="dRotor" type="number" step="1" value="70"></div>
+            <div><label>Potencia nominal (kW)</label><input id="ratedKw" type="number" step="50" value="1500"></div>
+            <div style="display:flex;align-items:flex-end"><button class="primary" style="margin:0" onclick="calcularParquePorRotor()">Calcular rotor</button></div>
+          </div>
+          <div class="legend" id="parqueMsg" style="margin-top:8px"></div>
+          <div class="kpis" id="parqueKpis" style="display:none">
+            <div class="kpi"><div class="v" id="pqMaquina">—</div><div class="l">Máquina</div></div>
+            <div class="kpi"><div class="v" id="pqAep" style="color:var(--orange)">—</div><div class="l">AEP/turbina (GWh/año)</div></div>
+            <div class="kpi"><div class="v" id="pqFp" style="color:var(--acc2)">—</div><div class="l">Factor de planta</div></div>
+            <div class="kpi"><div class="v" id="pqParque">—</div><div class="l">Parque (GWh/año)</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Columna derecha: resultados -->
+      <div>
+        <div class="card">
+          <h2>2 · Diseño del sistema experto <span class="pill" id="sitePill">—</span></h2>
+          <div class="kpis">
+            <div class="kpi"><div class="v" id="kDens">—</div><div class="l">Densidad aire (kg/m³)</div></div>
+            <div class="kpi"><div class="v" id="kK">—</div><div class="l">Factor forma K (Weibull)</div></div>
+            <div class="kpi"><div class="v" id="kC">—</div><div class="l">Factor escala C (m/s)</div></div>
+            <div class="kpi"><div class="v" id="kPot">—</div><div class="l">Potencia teórica (kW)</div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>3 · Energía anual</h2>
+          <div class="kpis">
+            <div class="kpi"><div class="v" id="kAnual">—</div><div class="l">Teórico (nominal × horas)</div></div>
+            <div class="kpi"><div class="v" id="kAnualCurva" style="color:var(--orange)">—</div><div class="l">Curva real (corregida altitud)</div></div>
+            <div class="kpi"><div class="v" id="kFP" style="color:var(--acc2)">—</div><div class="l">Factor de planta</div></div>
+            <div class="kpi"><div class="v" id="kFD">—</div><div class="l">Factor densidad (altitud)</div></div>
+          </div>
+          <div class="note" id="notaCurva"></div>
+          <h3>Energía mensual <span style="font-weight:400;color:var(--mut)">
+            <span class="swatch" style="background:#2dd4bf"></span>teórico
+            <span class="swatch" style="background:#f59e0b;margin-left:8px"></span>curva real</span></h3>
+          <canvas id="energiaChart" height="170"></canvas>
+          <table id="tabla"><thead><tr><th>Mes</th><th>V (m/s)</th><th>Horas op.</th><th>Teórico (kWh)</th><th>Curva (kWh)</th></tr></thead><tbody></tbody></table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== ASISTENTE IA (chat neuro-simbólico) ========== -->
+  <section id="secAsistente" class="hidden">
+    <div class="card">
+      <h2>Asistente neuro-simbólico <span class="pill" id="llmEstado">comprobando…</span></h2>
+      <div class="note">Pregunta en español libre. Un <b>LLM</b> (Claude, vía el servidor) entiende el lenguaje y
+        <b>tu motor de reglas</b> calcula la física. Ejemplos: <i>"¿Qué aerogenerador me conviene en Otavalo con viento de 5 m/s?"</i>,
+        <i>"¿cuánta energía en Ibarra con 7 m/s al año?"</i></div>
+      <div id="chatLog" style="margin-top:14px;max-height:48vh;overflow-y:auto;display:flex;flex-direction:column;gap:10px"></div>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <input id="chatInput" placeholder="Escribe tu pregunta y pulsa Enter…" onkeydown="if(event.key==='Enter')enviarChat()" style="flex:1">
+        <button class="primary" style="width:auto;margin:0;padding:9px 18px" onclick="enviarChat()">Enviar</button>
+      </div>
+      <div class="note" id="chatAyuda" style="margin-top:10px"></div>
+    </div>
+  </section>
+
+  <!-- ========== CATÁLOGO ========== -->
+  <section id="secCatalogo" class="hidden">
+    <div class="card">
+      <h2>Catálogo de aerogeneradores <span class="pill" id="catCount"></span></h2>
+      <div class="note">Haz clic en una fila para diseñar con ese modelo en el sitio seleccionado. 🟢 = tiene curva de potencia real cargada.</div>
+      <table class="tabla-cat"><thead><tr>
+        <th>Modelo</th><th>Fabricante</th><th>kW</th><th>Palas</th><th>Rotor (m)</th><th>Torre (m)</th><th>Curva</th>
+      </tr></thead><tbody id="catBody"></tbody></table>
+    </div>
+  </section>
+
+  <!-- ========== MÉTODO ========== -->
+  <section id="secMetodo" class="hidden">
+    <div class="card">
+      <h2>Cómo funciona</h2>
+      <p class="note" style="font-size:13px;line-height:1.7">
+        <b>Sistema experto</b> (reconstrucción de <code>aer6.kbs</code>, VP-Expert): a partir del viento, la temperatura y la altura
+        calcula la densidad del aire (tabla real interpolada), los factores de Weibull K y C, integra la densidad de potencia
+        (Rayleigh, k=2) y mapea el resultado a una potencia comercial estándar, eligiendo el aerogenerador real más cercano del catálogo.<br><br>
+        <b>Simulador</b> (reconstrucción de <code>Formsimulacion.frm</code>, VB6): usa las lecturas anemométricas reales de la
+        estación Miraval (1999, exportadas de <code>MIRAVAL.MDB</code>). Calcula la energía por dos métodos:<br>
+        &nbsp;· <span style="color:#2dd4bf">Teórico</span>: potencia nominal × horas de operación (3–25 m/s). Es el método original; <b>sobreestima</b>.<br>
+        &nbsp;· <span style="color:#f59e0b">Curva real</span>: suma hora a hora la potencia interpolada de la curva del fabricante,
+        corregida por la densidad de altitud (P = P_curva × ρ_sitio/1,225). Es el método correcto.<br><br>
+        <b>Factor de planta</b> = energía real anual / (potencia nominal × 8760 h). Para vientos de ~4,5 m/s (como Imbabura) da 6–17 %; sube con vientos mayores.<br><br>
+        <b>Datos y fuentes</b>: densidad de <code>DENSID.DBF</code>; curvas de potencia del archivo NREL <i>turbine-models</i> y hojas
+        técnicas de fabricante (Vestas); catálogo con fabricantes actuales. Motor verificado: Python y JavaScript coinciden (~1 %).
+      </p>
+    </div>
+  </section>
+</main>
+
+<script src="datos.js"></script>
+<script src="motor.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

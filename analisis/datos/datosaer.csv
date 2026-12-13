@@ -1,0 +1,46 @@
+TIPO,SALIDA,PALAS,ROTOR,TORRE
+T750103 Thermax Corporation,0.1,3,0.75,10.0
+Windseeker II Thermax Corporation,0.2,3,1.52,20.0
+AIRIndustrial,0.3,3,1.14,10.0
+Air 403 12V Power inc.,0.4,3,1.15,12.0
+AEROMAX,0.5,3,1.16,10.0
+AEROMAX,0.6,3,1.16,12.0
+Wind Baron 750 XLM Suntara Energy,0.7,3,1.88,20.0
+WG/WP - 800-12 Wind Turbine,0.8,3,1.70,20.0
+Whisper H900 Power inc.,0.9,3,1.75,20.0
+Whisper H1000 Power inc.,1.0,3,2.10,20.0
+BWC2000-R Power Systems,2.0,3,3.00,30.0
+Whisper 3000 Power inc.,3.0,3,3.00,20.0
+WG5X5-LV World Power,4.0,3,5.00,26.0
+WG5X5-HV World Power,5.0,3,5.00,26.0
+BWC EXCELR* Bergey Wind Power,8.0,3,7.00,37.0
+BWC EXCEL-S** Bergey Wind Power,10.0,3,7.00,37.0
+8/12 Geared Version Atlantic Orient,12.0,3,8.00,30.0
+BWC 1500 -PD+ Bergey Wind Power,15.0,3,8.00,30.0
+HE 1000 H-Energiesystemen,20.0,3,10.00,30.0
+10/24 Lagerwey van de Loenhorst,30.0,3,10.60,30.0
+225/40+W Tecnical Data,40.0,3,29.60,43.7
+15/50 Atlantic Orient Wind,50.0,3,15.00,35.0
+WPS 16 A/SM 60 Polenko,60.0,3,16.00,30.0
+16m - 70kW Bouma Windenergie BV,70.0,3,16.00,30.0
+Lagerwey 18/80 Advanced Wind Tech.,80.0,3,16.00,40.0
+Pioner I VAWT,90.0,3,15.00,40.0
+North Wind 100 Power Systems,100.0,3,19.00,35.0
+N43/600 Nordex Wind,125.0,3,43.00,50.0
+Multi Power 44 NEG Micon,150.0,3,44.00,50.0
+Multi Power 48 NEG Micon Wind Turb.,200.0,3,48.20,55.0
+N29/250 kW - Technical Data,250.0,3,29.70,50.0
+MWT - 300 Mitsubishi Wind Turbines,300.0,3,29.00,40.0
+Tacke Windenergie Wind Turbines,350.0,3,46.00,70.0
+Mega - Power 64 NEG Micon Wind Tur.,400.0,3,64.00,70.0
+MWT - 500 Mitsubshi Heavy Industri.,450.0,3,41.00,50.0
+WTC500 Wind Turbine AWEA Corporate,500.0,3,44.00,60.0
+Z-43 (Zond) Wind Turbines AWEA,550.0,3,43.00,70.0
+N43/600 kW Tecnical Data Nordex,600.0,3,43.00,60.0
+Vestas Wind Turbines,650.0,3,47.00,65.0
+Multi Power 44 NEG Micon Wind Turb.,700.0,3,44.00,50.0
+Multi Power 48 NEG Micon Wind Turb.,750.0,3,44.00,50.0
+N50/800 kW Tecnical Data Nordex,800.0,3,50.00,70.0
+N54/1000 kW Tecnical Data Nordex,1000.0,3,54.00,70.0
+N60/1300 kW Tecnical Data Nordex,1300.0,3,60.00,69.0
+N80/2500 kW Tecnical Data Nordex,2500.0,3,80.00,100.0

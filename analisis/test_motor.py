@@ -1,0 +1,140 @@
+"""
+Pruebas automatizadas del motor reconstruido (experto + curvas + simulador).
+
+Fijan los resultados ya verificados ("golden values") para detectar regresiones y
+respaldar la afirmacion de "reconstruccion verificable". No requieren instalar nada:
+
+    cd analisis
+    python -m unittest test_motor -v      # o:  python test_motor.py
+
+Si un valor de referencia cambia a proposito (por ejemplo, al actualizar el catalogo
+o una curva), actualiza el golden correspondiente con una nota del motivo.
+"""
+import unittest
+
+import aerogenerador_experto as E
+import curva_potencia as CP
+import simulador as S
+
+
+class TestDensidad(unittest.TestCase):
+    def test_densidad_tabla_sitio(self):
+        # Tabla real DENSID interpolada (Imbabura, 2500 m, 12 C)
+        self.assertAlmostEqual(E.densidad(12, 2500), 0.922, places=3)
+
+    def test_densidad_nivel_del_mar(self):
+        self.assertAlmostEqual(E.densidad(15, 0), 1.21, places=2)
+
+    def test_densidad_barometrica_referencia(self):
+        # Correlacion barometrica del PDF: ~1.225 kg/m3 a nivel del mar, 15 C
+        self.assertAlmostEqual(E.densidad_barometrica(15, 0), 1.225, places=3)
+
+    def test_densidad_decrece_con_altitud(self):
+        # Invariante fisico: a mayor altitud, menor densidad (monotono)
+        rho_mar = E.densidad(15, 0)
+        rho_2500 = E.densidad(12, 2500)
+        rho_3640 = E.densidad(10, 3640)
+        self.assertGreater(rho_mar, rho_2500)
+        self.assertGreater(rho_2500, rho_3640)
+
+
+class TestWeibull(unittest.TestCase):
+    def test_factores_weibull_modo_tesis(self):
+        K, C = E.factores_weibull(7.0)
+        self.assertAlmostEqual(K, 2.487, places=3)
+        self.assertAlmostEqual(C, 7.8916, places=3)
+
+    def test_pdf_weibull(self):
+        _, C = E.factores_weibull(7.0)
+        self.assertAlmostEqual(E.weibull_pdf(7.0, C), 0.102351, places=5)
+
+    def test_pdf_integra_cerca_de_uno(self):
+        # La pdf de Weibull debe integrar ~1 sobre v=0..40 (trapecio fino)
+        _, C = E.factores_weibull(7.0)
+        area, v, paso = 0.0, 0.0, 0.01
+        prev = E.weibull_pdf(v, C)
+        while v < 40:
+            v += paso
+            cur = E.weibull_pdf(v, C)
+            area += (prev + cur) / 2 * paso
+            prev = cur
+        self.assertAlmostEqual(area, 1.0, places=2)
+
+
+class TestPotenciaComercial(unittest.TestCase):
+    def test_rangos_representativos(self):
+        self.assertEqual(E.potencia_comercial(7.0), 4.0)
+        self.assertEqual(E.potencia_comercial(29.28), 19.28)
+        self.assertEqual(E.potencia_comercial(0.5), 0.4)
+
+
+class TestDisenar(unittest.TestCase):
+    # (viento, temp, altura) -> (rho, K, C, POTKW, comercial, modelo, kw)
+    GOLDEN = [
+        (4, 14, 2200, 0.9460, 1.8800, 4.5057, 5.7516, 4.7516, "Britwind H5 (R9000)", 5.0),
+        (7, 12, 2500, 0.9220, 2.4870, 7.8916, 29.3312, 19.3312, "Distributed Wind DW20", 20.0),
+        (10, 10, 2800, 0.9000, 2.9725, 11.2054, 60.8225, 50.8225, "Endurance E-3120", 50.0),
+        (5, 12, 2550, 0.9170, 2.1019, 5.6454, 10.9647, 9.9647, "Bergey Excel 10", 10.0),
+    ]
+
+    def test_golden_cases(self):
+        for v, t, a, rho, K, C, pot, com, modelo, kw in self.GOLDEN:
+            with self.subTest(sitio=(v, t, a)):
+                r = E.disenar(v, t, a)
+                self.assertAlmostEqual(r["densidad"], rho, places=3)
+                self.assertAlmostEqual(r["K"], K, places=3)
+                self.assertAlmostEqual(r["C"], C, places=3)
+                self.assertAlmostEqual(r["POTKW"], pot, places=2)
+                self.assertAlmostEqual(r["POTAUX_comercial"], com, places=2)
+                self.assertEqual(r["aerogenerador"]["TIPO"], modelo)
+                self.assertAlmostEqual(float(r["aerogenerador"]["SALIDA"]), kw, places=2)
+
+    def test_potencia_crece_con_cubo_del_viento(self):
+        # Invariante fisico: a igual sitio, mas viento -> mas potencia (monotono)
+        pots = [E.disenar(v, 12, 2500)["POTKW"] for v in (3, 5, 7, 9, 11)]
+        self.assertEqual(pots, sorted(pots))
+
+    def test_seleccion_elige_la_salida_mas_cercana(self):
+        ag = E.seleccionar_aerogenerador(20.0)
+        self.assertIsNotNone(ag)
+        # ningun otro modelo del catalogo esta mas cerca de 20 kW
+        self.assertLessEqual(abs(float(ag["SALIDA"]) - 20.0), 5.0)
+
+
+class TestCurvaPotencia(unittest.TestCase):
+    def test_referencia_densidad_iec(self):
+        self.assertEqual(CP.RHO_REF, 1.225)
+
+    def test_cargar_curva_e_interpolar(self):
+        cur = CP.cargar_curva(CP.CURVA_DE["Bergey Excel 15"])
+        self.assertEqual(len(cur), 29)
+        self.assertAlmostEqual(CP.potencia_en(8.0, cur), 8.5, places=3)
+        self.assertAlmostEqual(CP.potencia_en(6.0, cur), 3.824, places=2)
+
+    def test_potencia_cero_bajo_cut_in(self):
+        cur = CP.cargar_curva(CP.CURVA_DE["Bergey Excel 15"])
+        self.assertEqual(CP.potencia_en(0.0, cur), 0.0)
+
+    def test_correccion_densidad_reduce_energia(self):
+        # A menor densidad (mayor altitud) la curva entrega menos -> menos AEP
+        vs = [7.0] * 8760
+        archivo = CP.CURVA_DE["Bergey Excel 15"]
+        aep_mar = CP.energia_anual_por_curva(vs, archivo, 1.225)["energia_anual_kwh"]
+        aep_altura = CP.energia_anual_por_curva(vs, archivo, 0.915)["energia_anual_kwh"]
+        self.assertGreater(aep_mar, aep_altura)
+        # el factor de correccion es proporcional a la densidad
+        self.assertAlmostEqual(aep_altura / aep_mar, 0.915 / 1.225, places=2)
+
+
+class TestSimulador(unittest.TestCase):
+    def test_miraval_por_defecto(self):
+        r = S.simular()
+        self.assertAlmostEqual(r["v_media_anual"], 4.56, places=2)
+        self.assertEqual(r["altura_m"], 2500.0)
+        self.assertEqual(r["lecturas_descartadas"], 6)
+        self.assertEqual(len(r["meses"]), 12)
+        self.assertAlmostEqual(r["energia_anual_kwh"], 42319.38, delta=1.0)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
