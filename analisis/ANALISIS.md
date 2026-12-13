@@ -316,15 +316,15 @@ en lenguaje natural queda *aterrizada* (grounded) en el cálculo: no puede inven
 
 `llm_interprete.py` es el **enchufe para un LLM real**, con tres modos (sin instalar paquetes de Python):
 
-- **Ollama local (gratis, sin clave, privado)** — recomendado para investigar:
+- **API Anthropic (Claude) — modo configurado en esta instalacion:**
 ```
-# 1) instala Ollama (https://ollama.com) y descarga un modelo:
-ollama pull llama3.1
-# 2) activa el modo local y ejecuta:
-$env:OLLAMA_MODEL = "llama3.1"      # PowerShell
-python neuro_simbolico.py          # mostrara [neuronal:Ollama local (llama3.1)]
+# PowerShell (permanente con setx):
+$env:ANTHROPIC_API_KEY = "sk-ant-..."
+python neuro_simbolico.py          # mostrara [neuronal:LLM Anthropic]
 ```
-- **API Anthropic/OpenAI (de pago):** `$env:ANTHROPIC_API_KEY = "sk-ant-..."` o `$env:OPENAI_API_KEY = "sk-..."`.
+  Modelo por defecto `claude-haiku-5-5` (ligero y economico). `OPENAI_API_KEY` activa OpenAI.
+- **Ollama local (gratis, sin clave, privado):** instala Ollama (https://ollama.com),
+  `ollama pull qwen2.5:3b`, `$env:OLLAMA_MODEL = "qwen2.5:3b"` y ejecuta.
 - **Sin nada configurado:** capa simulada (fallback, gratis).
 
 Prioridad del codigo: Ollama -> Anthropic -> OpenAI -> simulada. Si el LLM falla
@@ -336,7 +336,7 @@ El motor fisico siempre fue agnostico del sitio: calcula densidad desde la altit
 Weibull(K,C), potencia y energia para cualquier viento/temperatura/altura. Lo unico
 atado a Imbabura era la "piel de lenguaje" y la identidad de la interfaz. Se generalizo:
 
-- **Prompt del LLM** (`llm_interprete.py` y `web/app.js`): ya no se restringe a Imbabura.
+- **Prompt del LLM** (`llm_interprete.py`; servido al navegador vía `servidor_web.py`): ya no se restringe a Imbabura.
   Instruye al modelo a usar su conocimiento geografico para inferir la altitud real de
   **cualquier lugar del mundo** (La Paz ~3640, Madrid ~667, Punta Arenas ~35, Quito ~2850,
   etc.). Una altura explicita del usuario siempre manda; si el sitio es desconocido y no
@@ -353,7 +353,7 @@ atado a Imbabura era la "piel de lenguaje" y la identidad de la interfaz. Se gen
 - **Campo "Nombre del sitio"** (`web/index.html` + `resolverSitio()` en `app.js`): se escribe
   cualquier lugar del mundo y el boton "Resolver altitud" rellena la altura automaticamente.
   Resuelve primero con el gazetteer local (instantaneo, sin conexion) y, si el sitio no esta
-  en el, usa el LLM local (Ollama) para inferir la altitud real; si no hay LLM ni coincidencia,
+  en el, usa el LLM del servidor (Claude por defecto) para inferir la altitud real; si no hay LLM ni coincidencia,
   avisa para escribir la altura a mano. Solo rellena la altura: viento y temperatura los pone
   el usuario (no hay series de viento de sitios arbitrarios).
 - **Resolver por coordenadas (lat/lon)** (`clima_sitio.py` + campos Lat/Lon en la web): obtiene el
@@ -382,13 +382,14 @@ atado a Imbabura era la "piel de lenguaje" y la identidad de la interfaz. Se gen
   sitio/fuente. Requiere internet; la altitud si es precisa.
   (Nota historica previa: se uso alpha=0.143 fijo y una sola fuente ERA5; y se creyo que GWA no
   tenia API de punto -el endpoint correcto lleva el prefijo country/-.)
-- **Lanzador** (`web/servir.bat`): sirve la web en `http://localhost:8000` (doble clic o
-  terminal). Es necesario para que el boton "Resolver altitud" y el chat consulten a Ollama,
+- **Lanzador** (`web/servir.bat`): sirve la web en `http://localhost:8000` con el **servidor
+  puente** (`servidor_web.py`), que llama al LLM server-side (Claude por defecto; la clave no se
+  expone al navegador). Es necesario para que el boton "Resolver altitud" y el chat funcionen,
   porque abrir con `file://` lo bloquea por CORS. Equivale a:
-  `cd analisis/web && python -m http.server 8000` y abrir http://localhost:8000. Con doble clic
+  `cd analisis && python servidor_web.py 8000` y abrir http://localhost:8000. Con doble clic
   (`file://`) el gazetteer local sigue funcionando; solo el LLM necesita el servidor.
 
-**Verificacion (LLM real `qwen2.5:3b` + fallback):**
+**Verificacion (LLM real + fallback; corrida historica con `qwen2.5:3b`):**
 
 | Sitio | viento | altitud inferida | densidad | recomendacion |
 |---|---|---|---|---|

@@ -183,8 +183,8 @@ por ejemplo Denver (EE. UU.) se resolvió a 1610 m, inferida por el modelo de le
 Para enlazar la tesis con la inteligencia artificial de hoy, se añadió una demostración que
 combina las **dos ramas de la IA**:
 
-- **Capa neuronal (el lenguaje):** un modelo de lenguaje (ejecutado en local con Ollama, sin
-  costo ni conexión, o vía API) entiende una pregunta en español libre y extrae los parámetros
+- **Capa neuronal (el lenguaje):** un modelo de lenguaje (vía API como Claude, o en local con
+  Ollama) entiende una pregunta en español libre y extrae los parámetros
   `{viento, temperatura, altitud, intención}`.
 - **Capa simbólica (la verdad):** el sistema experto reconstruido + las curvas reales hacen la
   física, que es determinista, explicable y **no puede inventarse**.
@@ -396,5 +396,5 @@ python curva_potencia.py            # energía por curva real (AEP) y factor de 
 python neuro_simbolico.py           # demostración IA (lenguaje + reglas)
 
 # Interfaz web (para el botón "Resolver altitud" y el chat con LLM):
-cd web && servir.bat                # sirve en http://localhost:8000 (requiere Ollama)
+cd web && servir.bat                # sirve en http://localhost:8000 (asistente vía Claude por el puente)
 ```
