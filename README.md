@@ -1,0 +1,77 @@
+# Diseño de Aerogeneradores — del VP-Expert de 2000 a una reconstrucción ejecutable
+
+Reconstrucción moderna, verificable y multiplataforma de la tesis
+**"Modelo Informático para el Diseño de Aerogeneradores mediante la Simulación y Sistemas
+Expertos"** (Universidad Técnica del Norte, Ibarra, Ecuador, **2000**).
+
+> **Autor:** Ing. Edwin José Guevara Castillo · **Director:** Ing. Rodrigo Naranjo, MSc ·
+> **Codirector:** Ing. José Ortiz Leoro.
+
+---
+
+## De qué se trata
+
+El proyecto original (año 2000) resolvía dos preguntas sobre el potencial eólico de Imbabura:
+
+1. **¿Qué aerogenerador conviene en un sitio?** → un **sistema experto** en VP-Expert (DOS).
+2. **¿Cuánta energía produciría?** → un **simulador** en Visual Basic 6.
+
+Ambas herramientas funcionaban, pero **hoy ya no corren sin emulación** (VP-Expert es de 16 bits;
+VB6 + DAO dependen de componentes retirados). Este repositorio **no es una tesis nueva**: es la
+**preservación, validación y extensión** de aquel trabajo con tecnología vigente, portado a
+**Python** y **JavaScript**, con los datos reales rescatados.
+
+## Qué aporta la reconstrucción
+
+- **Funciona hoy y en cualquier equipo**, con solo la biblioteca estándar de Python (sin `pip`).
+- **Datos reales rescatados** de las bases originales (estación Miraval, Ibarra, 1999).
+- **Método de energía más riguroso:** usa la **curva de potencia real** del fabricante y corrige
+  por **densidad del aire según altitud**. Hallazgo clave: el método original de la tesis
+  (potencia nominal × horas útiles) **sobreestima la energía 3–6×**.
+- **Validación honesta** contra medición real y contra reanálisis (ERA5, NASA POWER).
+- **Demostración neuro-simbólica:** un modelo de lenguaje (Claude) entiende la pregunta en
+  español libre y el **motor de reglas** hace la física — *el lenguaje lo pone la IA; los números
+  y la decisión los pone el motor, que no puede inventar.*
+- Generalizado a **cualquier sitio del mundo** (densidad por altitud, Weibull/Rayleigh, AEP).
+
+## Inicio rápido
+
+```bash
+cd analisis
+python aerogenerador_experto.py     # diseño por sitio: densidad, Weibull, potencia, turbina
+python simulador.py                 # energía mensual y anual (datos reales de Miraval)
+python curva_potencia.py            # energía por curva real (AEP) y factor de planta
+python neuro_simbolico.py           # asistente IA: pregunta en español + motor de reglas
+```
+
+Interfaz web (mapa, diseño, catálogo, curvas y chat):
+
+```bash
+cd analisis/web
+servir.bat                          # abre http://localhost:8000 con el asistente IA
+```
+
+> El asistente usa Claude si `ANTHROPIC_API_KEY` está configurada; si no, cae a un analizador
+> local. La clave nunca se expone al navegador (la usa un servidor puente en Python).
+
+## Documentación
+
+| Documento | Contenido |
+|---|---|
+| [`analisis/README.md`](analisis/README.md) | Guía de uso completa (CLI, web, datos, pruebas). |
+| [`analisis/ANALISIS.md`](analisis/ANALISIS.md) | Análisis técnico del proyecto original y la reconstrucción. |
+| [`analisis/INFORME_MODERNIZACION.md`](analisis/INFORME_MODERNIZACION.md) | Informe de modernización y validación, con bibliografía IEEE. |
+
+## Estado
+
+- **29 pruebas** automatizadas en verde (motor físico + diseño por rotor/potencia).
+- Sin dependencias obligatorias fuera de la biblioteca estándar de Python 3.10+.
+
+## Licencia
+
+Ver el archivo [`LICENSE`](LICENSE).
+
+---
+
+*Reconstrucción realizada aproximadamente dos décadas después del trabajo original, con fines de
+preservación, validación y extensión.*
