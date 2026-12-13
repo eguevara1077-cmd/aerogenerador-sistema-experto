@@ -1,8 +1,11 @@
 # Diseño de Aerogeneradores — del VP-Expert de 2000 a una reconstrucción ejecutable
 
-Reconstrucción moderna, verificable y multiplataforma de la tesis
+Reconstrucción moderna, verificable y multiplataforma del trabajo originalmente titulado
 **"Modelo Informático para el Diseño de Aerogeneradores mediante la Simulación y Sistemas
 Expertos"** (Universidad Técnica del Norte, Ibarra, Ecuador, **2000**).
+
+> En el año 2000 fue una **tesis de grado**; **hoy es un proyecto de software de código abierto**
+> que la reconstruye, valida y moderniza. No es una tesis en curso ni una entrega académica actual.
 
 > **Autor:** Ing. Edwin José Guevara Castillo · **Director:** Ing. Rodrigo Naranjo, MSc ·
 > **Codirector:** Ing. José Ortiz Leoro.
@@ -17,9 +20,9 @@ El proyecto original (año 2000) resolvía dos preguntas sobre el potencial eól
 2. **¿Cuánta energía produciría?** → un **simulador** en Visual Basic 6.
 
 Ambas herramientas funcionaban, pero **hoy ya no corren sin emulación** (VP-Expert es de 16 bits;
-VB6 + DAO dependen de componentes retirados). Este repositorio **no es una tesis nueva**: es la
-**preservación, validación y extensión** de aquel trabajo con tecnología vigente, portado a
-**Python** y **JavaScript**, con los datos reales rescatados.
+VB6 + DAO dependen de componentes retirados). Este repositorio es un **proyecto de software** que
+**preserva, valida y extiende** aquel trabajo con tecnología vigente, portado a
+**Python** y **JavaScript**, con los datos reales rescatados. No es una tesis nueva.
 
 ## Qué aporta la reconstrucción
 
