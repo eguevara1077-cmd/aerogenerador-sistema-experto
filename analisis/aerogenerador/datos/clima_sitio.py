@@ -25,6 +25,8 @@ import datetime
 import json
 import math
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from math import fsum
 
 ELEV_URL = "https://api.open-meteo.com/v1/elevation?latitude=%s&longitude=%s"
 ERA5_URL = ("https://archive-api.open-meteo.com/v1/archive?latitude=%s&longitude=%s"
@@ -58,20 +60,34 @@ def elevacion(lat, lon):
     return _get(ELEV_URL % (lat, lon))["elevation"][0]
 
 
+ERA5_TIMEOUT = 90  # seconds per one-year request (a cold one answers in ~11 s)
+
+
+def _era5_anio(lat, lon, anio):
+    """One calendar year of hourly ERA5 (wind 10 m, wind 100 m, temperature)."""
+    h = _get(ERA5_URL % (lat, lon, f"{anio}-01-01", f"{anio}-12-31"), timeout=ERA5_TIMEOUT)["hourly"]
+    return ([x for x in h["wind_speed_10m"] if x is not None],
+            [x for x in h["wind_speed_100m"] if x is not None],
+            [x for x in h["temperature_2m"] if x is not None])
+
+
 def fuente_era5(lat, lon, hub_m, anio_ini, anio_fin):
-    arch = _get(ERA5_URL % (lat, lon, f"{anio_ini}-01-01", f"{anio_fin}-12-31"))
-    h = arch["hourly"]
-    w10 = [x for x in h["wind_speed_10m"] if x is not None]
-    w100 = [x for x in h["wind_speed_100m"] if x is not None]
-    t = [x for x in h["temperature_2m"] if x is not None]
-    if not w10:
+    # Open-Meteo takes 3-5 minutes to answer a cold multi-year request for a new point,
+    # but ~11 s for a single year: ask one year per request, concurrently, and join them.
+    anios = range(anio_ini, anio_fin + 1)
+    with ThreadPoolExecutor(max_workers=len(anios)) as pool:
+        partes = list(pool.map(lambda a: _era5_anio(lat, lon, a), anios))
+    w10 = [x for p in partes for x in p[0]]
+    w100 = [x for p in partes for x in p[1]]
+    t = [x for p in partes for x in p[2]]
+    if not w10 or not w100 or not t:
         raise ValueError("ERA5 sin datos para ese punto")
-    v10 = sum(w10) / len(w10)
-    v100 = sum(w100) / len(w100)
+    v10 = fsum(w10) / len(w10)
+    v100 = fsum(w100) / len(w100)
     a = shear_alpha(v10, v100, 10, 100)
     return {"fuente": f"ERA5 {anio_ini}-{anio_fin}", "v10": v10, "v_alta": v100, "h_alta": 100,
             "alpha": a, "viento_hub": extrapolar(v10, 10, hub_m, a),
-            "temp": sum(t) / len(t), "n": len(w10)}
+            "temp": fsum(t) / len(t), "n": len(w10)}
 
 
 def fuente_power(lat, lon, hub_m):
