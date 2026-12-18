@@ -22,3 +22,4 @@ Thumbs.db
 
 # ---- Caché regenerable de NOAA ISD-Lite (validación multi-estación) ----
 analisis/datos/noaa_cache/
+analisis/capturas/
