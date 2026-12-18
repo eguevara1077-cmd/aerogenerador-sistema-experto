@@ -71,6 +71,35 @@ class TestResumenYCsv(unittest.TestCase):
         self.assertEqual(filas[0]["factor_era5"], "2.0000")
 
 
+class TestVerificacionCruzada(unittest.TestCase):
+    def test_sitio_coherente_con_los_demas_cae_en_el_rango(self):
+        # Three highland stations whose measured/ERA5 factor and k are consistent: each one,
+        # predicted from the other two, must land inside its [P90, P10] range near the P50.
+        filas, series = [], {}
+        for i, (factor, k) in enumerate(((1.70, 1.5), (1.75, 1.45), (1.80, 1.55))):
+            usaf = f"00000{i}"
+            vs = serie_weibull(5.0, k)
+            series[usaf] = vs
+            filas.append({"usaf": usaf, "nombre": f"E{i}", "region": "sierra", "elev_m": 2500.0,
+                          "factor_era5": factor, "k_medido": k, "cv_interanual": 0.05,
+                          "v_era5": 5.0 / factor})
+        casos = V.verificacion_cruzada(filas, series, turbinas=("Bergey Excel 10",))
+        self.assertEqual(len(casos), 3)
+        for c in casos:
+            self.assertTrue(c["dentro"], c)
+            self.assertLess(abs(c["p50"] / c["real"] - 1), 0.25)
+            self.assertLess(c["p90"], c["p50"])
+            self.assertLess(c["p50"], c["p10"])
+
+    def test_region_sin_otras_estaciones_se_omite(self):
+        vs = serie_weibull(4.0, 2.0)
+        filas = [{"usaf": "1", "nombre": "A", "region": "sierra", "elev_m": 2500.0, "factor_era5": 1.7,
+                  "k_medido": 1.5, "cv_interanual": 0.05, "v_era5": 2.0},
+                 {"usaf": "2", "nombre": "B", "region": "costa", "elev_m": 10.0, "factor_era5": 1.4,
+                  "k_medido": 2.2, "cv_interanual": 0.05, "v_era5": 2.0}]
+        self.assertEqual(V.verificacion_cruzada(filas, {"1": vs, "2": vs}), [])
+
+
 class TestComando(unittest.TestCase):
     def test_registrado_en_la_cli(self):
         self.assertIn("validar-estaciones", cli.COMANDOS)

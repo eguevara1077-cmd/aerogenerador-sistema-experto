@@ -18,12 +18,21 @@ Test runner: `cd analisis && python -m unittest` (stdlib; network-free tests wit
   (Rayleigh k = 2 and thesis k = 0.94*sqrt(V)) against the hour-by-hour energy of the measured
   series with real power curves.
 - S4: Interannual variability: standard deviation of the yearly mean wind (stations and ERA5).
-- S5: Uncertainty model: combine independent components (wind resource, interannual, Weibull
-  shape, power curve/density, losses) as sigma_total = sqrt(sum sigma_i^2) on energy, using the
-  AEP sensitivity to wind speed; report P50, P75, P90 (normal approximation, P90 = P50 - 1.2816
-  sigma). Each component and its source is visible in the output.
-- S6: CLI: `python -m aerogenerador validar-estaciones` reproduces S2-S4 and writes the evidence
-  table `datos/validacion_estaciones.csv`; uncertainty appears in the user-facing energy outputs.
+- S5: Uncertainty model (decision L5: correct the central value AND give a range):
+  - Calibration is read from the evidence table `datos/validacion_estaciones.csv` (single source;
+    re-running `validar-estaciones` recalibrates): ERA5 wind factor = median of measured/ERA5
+    with its sample standard deviation; Weibull k by region = median measured k of the stations
+    in the region (sierra: altitude >= 1500 m; costa: below), with its spread.
+  - Components on energy (relative sigma): wind (reanalysis factor spread, or measurement +
+    interannual for measured series) x AEP elasticity to wind speed; Weibull shape (AEP at k +/-
+    sigma_k); power curve + density correction (5 %). sigma_total = sqrt(sum sigma_i^2).
+  - Report P50 (central), P75 = P50 (1 - 0.674 sigma), P90 = P50 (1 - 1.2816 sigma), floored at 0,
+    and list each component.
+- S6: CLI `validar-estaciones` writes the evidence table (done). `clima`: wind = ERA5 x factor
+  (raw ERA5 and NASA POWER still shown), regional k, and energy P50/P75/P90 of the recommended
+  turbine. Web: "Resolver por coordenadas" uses the corrected ERA5 wind; site energy by power
+  curve uses Weibull with the regional k instead of Rayleigh k = 2 when there is no hourly data,
+  and shows P50/P90; same numbers as Python (parity tests).
 - S7: Docs: method, components, validated numbers and limits (ANALISIS.md + READMEs).
 - User request (L1): "analiza y continuamos con lo cientifico: incertidumbre y validación".
 
@@ -32,8 +41,9 @@ Test runner: `cd analisis && python -m unittest` (stdlib; network-free tests wit
 |---|---|---|---|---|
 | T1 | S1 | inline | done | (adapter commit) |
 | T2 | S2-S4, S6 (validation) | inline | done | (validation commit) |
-| T3 | S5 | inline | pending | |
-| T4 | S5, S6 (user outputs) | inline | pending | |
+| T3 | S5 (domain model + calibration) | inline | done | (model commit) |
+| T4 | S6 CLI clima | inline | pending | |
+| T4b | S6 web + parity | inline | pending | |
 | T5 | S7 | inline | pending | |
 
 Route evidence: sequential units that depend on each other (T2 needs T1, T3 calibrates from T2),
@@ -51,3 +61,11 @@ so no parallel-writer reason; all inline.
   (sierra 1.35-1.61, coast 2.19-2.31); ERA5 k 1.96 [1.46, 2.60]; interannual CV 5 % [1, 10];
   energy error of mean-only shortcuts: k=2 -21.5 % [-52, +15], thesis k -1.8 % [-22, +33],
   measured k -3.2 % [-8, +2], ERA5 k -16 % [-21, +17]. Evidence: datos/validacion_estaciones.csv.
+- L5 (2026-12-18, user decision): "Corregir y dar rango (Recomendado)": central value corrected
+  (ERA5 x factor, k by region), raw values still shown, P50/P90 range from the measured spread;
+  documented as based on 5 stations.
+- L6: First (linear-normal, global factor) model failed leave-one-out: measured energy inside
+  [P90, P10] in only 12/20 station-turbine cases. Variants: global factor + log-t 16/20 (P50 -27 %);
+  REGIONAL factor (sierra 1.75 / costa 1.38, geometric means) + pooled log spread x sqrt(1+1/n) +
+  Student t + energy at wind quantiles: 20/20, P50 median error +2 % [-55 %, +103 %]. Adopted;
+  S5 amended accordingly (P90/P50/P10 instead of P75; regional factor instead of single median).
