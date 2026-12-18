@@ -19,3 +19,6 @@ analisis/datos/gwa_cache/
 .DS_Store
 Thumbs.db
 *.log
+
+# ---- Caché regenerable de NOAA ISD-Lite (validación multi-estación) ----
+analisis/datos/noaa_cache/

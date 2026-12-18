@@ -258,8 +258,11 @@ La modernización es fiel y verificable, pero conviene delimitar su alcance:
 - **Corrección de densidad simplificada:** se aplica el escalado lineal por densidad (IEC
   61400-12 simplificado); un análisis completo consideraría también turbulencia y cortante del
   viento.
-- **Distribución de viento:** cuando solo se da la velocidad media se asume Rayleigh (k = 2),
-  coherente con la tesis; con series horarias reales se usa la distribución medida.
+- **Distribución de viento:** cuando solo se da la velocidad media se usa el k regional medido
+  en 5 estaciones (sierra 1,49; costa 2,25), porque Rayleigh (k = 2), la opción de la tesis,
+  subestimaba la energía 21-52 % en la sierra; con series horarias reales se usa la distribución
+  medida. La energía se informa como P90/P50/P10 (ver `ANALISIS.md`, «Validación multi-estación e
+  incertidumbre»).
 
 ---
 

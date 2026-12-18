@@ -1,0 +1,6 @@
+usaf,wban,icao,nombre,region,lat,lon,elev_m
+840725,99999,SEQM,Quito - Tababela (Mariscal Sucre),sierra,-0.117,-78.367,2400.0
+841230,99999,SELT,Latacunga (Cotopaxi),sierra,-0.907,-78.616,2805.7
+842390,99999,SECU,Cuenca (Mariscal Lamar),sierra,-2.889,-78.984,2531.7
+842030,99999,SEGU,Guayaquil (Jose Joaquin de Olmedo),costa,-2.157,-79.884,5.8
+841170,99999,SEMT,Manta (Eloy Alfaro),costa,-0.950,-80.683,14.6

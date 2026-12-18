@@ -22,6 +22,7 @@ from aerogenerador.datos import locales
 from aerogenerador.dominio import curvas as CP
 from aerogenerador.dominio import diseno_fisico as DF
 from aerogenerador.dominio import experto as E
+from aerogenerador.dominio import incertidumbre as I
 from aerogenerador.dominio import simulador as S
 
 _WEB = str(rutas.WEB)
@@ -44,6 +45,13 @@ CASOS_POTENCIA = [(5.0, 12.0, 2500.0, 0.4), (6.0, 12.0, 2500.0, 2.0),
                   (6.0, 12.0, 2500.0, 20.0),
                   # Catalog models WITHOUT a power curve and cut-in != 3 m/s (Cp fallback):
                   (5.0, 12.0, 2500.0, 2.5), (6.0, 15.0, 0.0, 50.0), (8.0, 15.0, 0.0, 4260.0)]
+# Uncertainty model: (turbine, rho, v50, k, sigma_ln_v, t, sigma_k). Curve, Cp and a low-wind
+# case whose P90 hits zero energy.
+CASOS_RANGO = [("Bergey Excel 10", 0.9, 3.5, 1.49, 0.14, 1.638, 0.115),
+               ("Britwind H5 (R9000)", 0.9, 4.0, 1.49, 0.14, 1.638, 0.115),
+               ("Vestas V27", 1.2, 6.0, 2.25, 0.15, 1.638, 0.115),
+               ("SWIFT", 0.9, 2.0, 1.5, 0.6, 1.638, 0.1)]
+ALTITUDES_REGION = [2500.0, 1500.0, 1499.0, 10.0]
 
 _JS_HARNESS = r"""
 const C = JSON.parse(process.argv[process.argv.length - 1]);
@@ -74,6 +82,15 @@ try {  // isolated: a failure here must only fail test_simulador_miraval
                    anual: sim.energia_anual};
 } catch (e) { out.simulador = {error: String(e)}; }
 out.potencia = C.potencia.map(([v, t, a, p]) => pick(disenarPorPotencia(v, t, a, p, {perdidas: 0.1})));
+try {  // isolated: a failure here must only fail the uncertainty parity tests
+  out.incert = {
+    corr: C.altitudes.map(a => correccionEra5(a)),
+    k: C.altitudes.map(a => kRegional(a)),
+    medido: [1, 3].map(n => sigmaVientoMedido(n)),
+    rangos: C.rangos.map(([tipo, rho, v, k, s, t, sk]) =>
+      rangoEnergia(funcionEnergia(CATALOGO.find(m => m.tipo === tipo), rho), v, k, s, t, sk)),
+  };
+} catch (e) { out.incert = {error: String(e)}; }
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -85,7 +102,8 @@ def _ejecutar_js() -> dict:
         motor = f.read()
     casos = {"densidad": CASOS_DENSIDAD, "weibull": CASOS_WEIBULL, "diseno": CASOS_DISENO,
              "comercial": CASOS_COMERCIAL, "vcurva": VELOCIDADES_CURVA,
-             "rotor_cp": CASOS_ROTOR_CP, "potencia": CASOS_POTENCIA}
+             "rotor_cp": CASOS_ROTOR_CP, "potencia": CASOS_POTENCIA,
+             "rangos": CASOS_RANGO, "altitudes": ALTITUDES_REGION}
     # The script goes through stdin (Windows caps the command line at ~32 KB).
     script = datos + "\n" + motor + "\n" + _JS_HARNESS
     proc = subprocess.run([_NODE, "-", json.dumps(casos)], input=script,
@@ -185,6 +203,35 @@ class TestParidadJS(unittest.TestCase):
         for f, e in zip(r["meses"], js["energia"]):
             self.assertCerca(f["energia_kwh"], e, f"energia {f['mes']}")
         self.assertCerca(r["energia_anual_kwh"], js["anual"], "energia anual")
+
+    def _incert(self):
+        js = self.js["incert"]
+        self.assertNotIn("error", js, js.get("error"))
+        return js
+
+    def test_incertidumbre_correccion_y_k_regional(self):
+        js = self._incert()
+        for a, c_js, k_js in zip(ALTITUDES_REGION, js["corr"], js["k"]):
+            c_py = I.correccion_era5(a)
+            self.assertEqual(c_py["region"], c_js["region"], f"region({a})")
+            for campo in ("factor", "sigma_ln", "t"):
+                self.assertCerca(c_py[campo], c_js[campo], f"correccion_era5({a}) [{campo}]")
+            k_py, sk_py = I.k_regional(a)
+            self.assertCerca(k_py, k_js[0], f"k_regional({a})")
+            self.assertCerca(sk_py, k_js[1], f"sigma_k({a})")
+        for n, s_js in zip((1, 3), js["medido"]):
+            self.assertCerca(I.sigma_viento_medido(n), s_js, f"sigma_viento_medido({n})")
+
+    def test_incertidumbre_rango_de_energia(self):
+        js = self._incert()
+        cat = {r["TIPO"]: r for r in locales.catalogo()}
+        for (tipo, rho, v, k, s, t, sk), r_js in zip(CASOS_RANGO, js["rangos"]):
+            r_py = I.rango_energia(DF.funcion_energia(cat[tipo], rho), v, k, s, t, sk)
+            ctx = f"rango_energia({tipo}, v={v})"
+            for campo in ("p50", "p90", "p10", "t"):
+                self.assertCerca(r_py[campo], r_js[campo], f"{ctx} [{campo}]")
+            for campo, valor in r_py["componentes"].items():
+                self.assertCerca(valor, r_js["componentes"][campo], f"{ctx} [{campo}]")
 
     def test_disenar_por_potencia(self):
         for (v, t, a, p), js in zip(CASOS_POTENCIA, self.js["potencia"]):

@@ -6,6 +6,7 @@ backed by optional modules (assistant, server, tools) are imported lazily, so a 
 optional dependency never breaks the rest.
 """
 import argparse
+import math
 import importlib
 import os
 import sys
@@ -143,15 +144,49 @@ def cmd_clima(argv):
         print("No se pudo consultar las APIs (revisa internet/coordenadas):", e)
         return 2
     print(f"Sitio ({a.lat}, {a.lon})  -  altitud {s['altitud']:.0f} m s.n.m.  -  buje {a.hub:.0f} m")
-    print("Dos fuentes independientes de viento (cizalladura real medida entre dos alturas):")
+    print("Fuentes de viento SIN corregir (cizalladura real medida entre dos alturas):")
     _imprimir_fuente(s["era5"], s["altitud"], a.hub)
     _imprimir_fuente(s["power"], s["altitud"], a.hub)
-    dif = abs(s["era5"]["viento_hub"] - s["power"]["viento_hub"])
-    print(f"  Diferencia entre fuentes a {a.hub:.0f} m: {dif:.2f} m/s "
-          f"(usa el rango como medida de incertidumbre).")
-    print("  Nota: ambas son reanalisis de malla gruesa; en terreno complejo subestiman el")
-    print("  viento real. Valida con medicion local (python -m aerogenerador validar-miraval).")
+    _imprimir_estimacion_corregida(a.lat, a.lon, s, a.hub)
     return 0
+
+
+def _en_ecuador_continental(lat, lon):
+    # Bounding box of mainland Ecuador (Galapagos excluded), where the 5 calibration stations
+    # are; only used to warn that the calibration may not apply elsewhere.
+    return -5.1 <= lat <= 1.5 and -81.1 <= lon <= -75.1
+
+
+def _imprimir_estimacion_corregida(lat, lon, s, hub):
+    """Validated estimate: ERA5 x regional factor, regional Weibull k and energy P90/P50/P10
+    of the recommended turbine (dominio/incertidumbre.py, calibrated with measured stations)."""
+    from ..dominio import incertidumbre as I
+    cal = I.calibracion()
+    corr = I.correccion_era5(s["altitud"], cal)
+    k, sigma_k = I.k_regional(s["altitud"], cal)
+    v50 = s["era5"]["viento_hub"] * corr["factor"]
+    v90, v10 = v50 * math.exp(-corr["t"] * corr["sigma_ln"]), v50 * math.exp(corr["t"] * corr["sigma_ln"])
+    print()
+    print(f"Viento corregido (ERA5 x {corr['factor']:.2f}, region {corr['region']}): "
+          f"{v50:.2f} m/s a {hub:.0f} m  [P90 {v90:.2f} - P10 {v10:.2f} m/s]")
+    print(f"k de Weibull regional: {k:.2f} +/- {sigma_k:.2f} (en vez de Rayleigh k = 2)")
+    temp = s["era5"]["temp"]
+    r = E.disenar(v50, temp, s["altitud"])
+    ag = r["aerogenerador"]
+    if ag:
+        rng = I.rango_energia(DF.funcion_energia(ag, r["densidad"]), v50, k, corr["sigma_ln"],
+                              corr["t"], sigma_k)
+        metodo = "curva real" if CP.CURVA_DE.get(ag["TIPO"]) else "modelo Cp"
+        c = rng["componentes"]
+        print(f"Energia anual de {ag['TIPO']} ({ag['SALIDA']} kW, {metodo}, densidad {r['densidad']:.3f}):")
+        print(f"  P90 {rng['p90']:,.0f}   P50 {rng['p50']:,.0f}   P10 {rng['p10']:,.0f} kWh/ano")
+        print(f"  incertidumbre (sigma en ln E): viento -{c['viento_baja']:.2f}/+{c['viento_alta']:.2f}, "
+              f"forma k {c['forma_k']:.2f}, curva/densidad {c['curva_densidad']:.2f}")
+    print(f"  Factor y k calibrados con {cal.n_estaciones} estaciones medidas de Ecuador "
+          "(python -m aerogenerador validar-estaciones).")
+    print("  P90: valor que se supera con 90 % de probabilidad (estimacion conservadora).")
+    if not _en_ecuador_continental(lat, lon):
+        print("  Aviso: sitio fuera de Ecuador continental; la calibracion puede no aplicar alli.")
 
 
 def cmd_gwa(argv):
@@ -215,6 +250,8 @@ COMANDOS = {
     "clima": (cmd_clima, "sitio por coordenadas: ERA5 + NASA POWER (internet)"),
     "gwa": (cmd_gwa, "Global Wind Atlas 250 m por punto (internet + rasterio)"),
     "validar-miraval": (_diferido(".herramientas.validar_miraval"), "reanálisis vs medición real de Miraval (internet)"),
+    "validar-estaciones": (_diferido(".herramientas.validar_estaciones"),
+                           "valida contra viento medido en 5 estaciones NOAA (internet)"),
     "traza": (_diferido(".herramientas.traza_experto"), "traza regla por regla del sistema experto"),
     "generar-datos-js": (_diferido(".herramientas.generar_datos_js"), "regenera web/datos.js desde datos/*.csv"),
 }

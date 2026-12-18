@@ -94,6 +94,49 @@ class TestComandos(unittest.TestCase):
             self.assertIn(comando, proc.stdout)
 
 
+def _sitio_simulado(lat, lon, altitud, v_era5_hub, v_power_hub, hub=30.0):
+    fuente = lambda nombre, v: {"fuente": nombre, "v10": v * 0.8, "v_alta": v * 1.1, "h_alta": 100,
+                                "alpha": 0.15, "viento_hub": v, "temp": 12.0, "n": 26280}
+    return {"lat": lat, "lon": lon, "hub_m": hub, "altitud": altitud,
+            "era5": fuente("ERA5 2023-2025", v_era5_hub), "power": fuente("NASA POWER ~25a", v_power_hub)}
+
+
+class TestClimaConIncertidumbre(unittest.TestCase):
+    def _clima(self, *args, sitio):
+        from unittest import mock
+        from aerogenerador.datos import clima_sitio
+        with mock.patch.object(clima_sitio, "resolver_coordenadas", return_value=sitio):
+            return ejecutar("clima", *args)
+
+    def test_sierra_viento_corregido_y_rango_de_energia(self):
+        from aerogenerador.dominio import incertidumbre as I
+        corr = I.correccion_era5(2550)
+        codigo, out = self._clima("0.2333", "-78.2667", sitio=_sitio_simulado(0.2333, -78.2667, 2550, 2.0, 4.0))
+        self.assertEqual(codigo, 0)
+        self.assertIn("[ERA5 2023-2025]", out)        # raw sources are still shown
+        self.assertIn("[NASA POWER ~25a]", out)
+        self.assertIn(f"Viento corregido (ERA5 x {corr['factor']:.2f}, region sierra", out)
+        self.assertIn(f"{2.0 * corr['factor']:.2f} m/s", out)
+        self.assertIn("k de Weibull regional: 1.49", out)
+        for p in ("P90", "P50", "P10"):
+            self.assertIn(p, out)
+        self.assertIn("calibrados con 5 estaciones medidas de Ecuador", out)
+        self.assertNotIn("fuera de Ecuador", out)
+
+    def test_costa_usa_factor_y_k_de_costa(self):
+        from aerogenerador.dominio import incertidumbre as I
+        corr = I.correccion_era5(10)
+        codigo, out = self._clima("-2.15", "-79.88", sitio=_sitio_simulado(-2.15, -79.88, 10, 3.0, 3.5))
+        self.assertEqual(codigo, 0)
+        self.assertIn(f"Viento corregido (ERA5 x {corr['factor']:.2f}, region costa", out)
+        self.assertIn("k de Weibull regional: 2.25", out)
+
+    def test_fuera_de_ecuador_avisa(self):
+        codigo, out = self._clima("-53.16", "-70.92", "50", sitio=_sitio_simulado(-53.16, -70.92, 55, 8.0, 9.5, 50.0))
+        self.assertEqual(codigo, 0)
+        self.assertIn("fuera de Ecuador", out)
+
+
 class TestDatosInyectables(unittest.TestCase):
     def test_densidad_sin_tabla_usa_barometrica(self):
         self.assertAlmostEqual(E.densidad(15, 0, tabla={}), E.densidad_barometrica(15, 0))

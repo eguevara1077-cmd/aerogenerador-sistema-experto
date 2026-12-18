@@ -92,5 +92,33 @@ class TestInvariantesFisicas(unittest.TestCase):
         self.assertLessEqual(r["factor_planta"], 1.0)
 
 
+class TestFuncionEnergia(unittest.TestCase):
+    """energia(v_media, k) of a catalog turbine: real curve when there is one, else Cp model."""
+
+    def _ag(self, tipo):
+        from aerogenerador.datos import locales
+        return next(r for r in locales.catalogo() if r["TIPO"] == tipo)
+
+    def test_con_curva_igual_a_aep_por_curva(self):
+        from aerogenerador.dominio import curvas as cp
+        ag = self._ag("Bergey Excel 10")
+        energia = df.funcion_energia(ag, rho=1.0)
+        _, c = df.weibull_desde_media(6.0, 1.5)
+        esperado = df.aep_por_curva(cp.cargar_curva(cp.CURVA_DE["Bergey Excel 10"]), 1.5, c, 1.0, 10.0)["aep_kwh"]
+        self.assertAlmostEqual(energia(6.0, 1.5), esperado)
+
+    def test_sin_curva_usa_modelo_cp_con_rotor_y_cut_in_del_catalogo(self):
+        ag = self._ag("Britwind H5 (R9000)")
+        energia = df.funcion_energia(ag, rho=1.1)
+        _, c = df.weibull_desde_media(6.0, 2.0)
+        area = math.pi * (float(ag["ROTOR"]) / 2) ** 2
+        esperado = df.aep_por_cp(area, 2.0, c, 1.1, 5.0, cut_in=float(ag["CUT_IN_MS"]))["aep_kwh"]
+        self.assertAlmostEqual(energia(6.0, 2.0), esperado)
+
+    def test_energia_crece_con_el_viento(self):
+        energia = df.funcion_energia(self._ag("Vestas V27"), rho=1.0)
+        self.assertLess(energia(4.0, 2.0), energia(6.0, 2.0))
+
+
 if __name__ == "__main__":
     unittest.main()

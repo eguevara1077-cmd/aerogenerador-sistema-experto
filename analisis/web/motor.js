@@ -153,15 +153,13 @@ function energiaPorCurvaMes(hist, curva, factorDensidad = 1) {
   return e;
 }
 
-// Genera un histograma Rayleigh (k=2) sintetico para sitios sin datos horarios.
-function histRayleigh(vMedia, horasTotales) {
-  const c = vMedia / 0.886; // factor de escala aprox para k=2
+// Synthetic Weibull histogram (80 bins of 0.5 m/s) for sites without hourly data. The shape k
+// is the regional one validated with measured stations (sierra ~1.5, coast ~2.25), not k = 2.
+function histWeibull(vMedia, k, horasTotales) {
+  const c = vMedia / gammaFn(1 + 1 / k);
+  const F = x => 1 - Math.exp(-((x / c) ** k)); // Weibull CDF
   const hist = new Array(80).fill(0);
-  for (let b = 0; b < 80; b++) {
-    const v0 = b * 0.5, v1 = v0 + 0.5;
-    const F = x => 1 - Math.exp(-((x / c) ** 2)); // CDF Rayleigh
-    hist[b] = (F(v1) - F(v0)) * horasTotales;
-  }
+  for (let b = 0; b < 80; b++) hist[b] = (F(b * 0.5 + 0.5) - F(b * 0.5)) * horasTotales;
   return hist;
 }
 
@@ -178,7 +176,7 @@ function simularModelo(sitio, modelo, densidadSitio) {
     anual += e;
     let eCurva = 0;
     if (curva) {
-      const hist = m.hist || histRayleigh(m.v, m.horas / 0.68);
+      const hist = m.hist || histWeibull(m.v, sitio.kWeibull || 2, m.horas / 0.68);
       eCurva = energiaPorCurvaMes(hist, curva, factorDensidad);
       anualCurva += eCurva;
     }
@@ -275,4 +273,62 @@ function disenarPorPotencia(vMedia, tempC, alturaM, pObjetivoKw, opts = {}) {
   r.aerogenerador = ag;
   r.p_objetivo_kw = pObjetivoKw;
   return r;
+}
+
+// ---------- Uncertainty: P90 / P50 / P10 (port of aerogenerador/dominio/incertidumbre.py) ----------
+// Calibrated with measured wind at several stations; CALIBRACION comes from datos.js, generated
+// from datos/evidencia_validacion.csv, so both engines use the same factors, k and spreads.
+function regionDe(alturaM) {
+  return alturaM >= CALIBRACION.altitud_sierra_m ? "sierra" : "costa";
+}
+
+// Regional factor to apply to ERA5 wind, with the log-space spread and t quantile for a NEW site.
+function correccionEra5(alturaM) {
+  const region = regionDe(alturaM);
+  return {region, factor: CALIBRACION.factor_era5[region],
+          sigma_ln: CALIBRACION.sigma_ln_factor * Math.sqrt(1 + 1 / CALIBRACION.n_region[region]),
+          t: CALIBRACION.t90};
+}
+
+function kRegional(alturaM) {
+  return [CALIBRACION.k[regionDe(alturaM)], CALIBRACION.sigma_k];
+}
+
+// Log-space wind uncertainty of a measured series of `anios` years.
+function sigmaVientoMedido(anios) {
+  return Math.sqrt(CALIBRACION.sigma_medicion ** 2 + (CALIBRACION.cv_interanual / Math.sqrt(Math.max(anios, 1e-9))) ** 2);
+}
+
+// energia(v, k) -> annual kWh of a catalog turbine: real curve if there is one, else Cp model.
+function funcionEnergia(ag, rho, perdidas = 0) {
+  const curva = (typeof CURVAS !== "undefined") ? CURVAS[ag.tipo] : null;
+  if (curva) return (v, k) => aepPorCurva(curva, k, weibullDesdeMedia(v, k).C, rho, ag.kw, perdidas).aep_kwh;
+  const area = Math.PI * ((ag.rotor || 0) / 2) ** 2, cutIn = ag.cut_in || 3;
+  return (v, k) => aepPorCp(area, k, weibullDesdeMedia(v, k).C, rho, ag.kw, CP_DEFECTO, cutIn,
+                            CUT_OUT, perdidas).aep_kwh;
+}
+
+// P90/P50/P10 of the annual energy: the wind quantiles are propagated through energia itself
+// (asymmetric range); Weibull shape and power curve/density are added in quadrature on ln E.
+function rangoEnergia(energia, v50, k, sigmaLnV, t = CALIBRACION.z90, sigmaK = 0,
+                      sigmaCurva = CALIBRACION.sigma_curva) {
+  const p50 = energia(v50, k);
+  if (p50 <= 0) {
+    return {p50: 0, p90: 0, p10: 0, t,
+            componentes: {viento_baja: 0, viento_alta: 0, forma_k: 0, curva_densidad: sigmaCurva}};
+  }
+  const eBaja = energia(v50 * Math.exp(-t * sigmaLnV), k);
+  const eAlta = energia(v50 * Math.exp(t * sigmaLnV), k);
+  const vientoBaja = eBaja > 0 ? (Math.log(p50) - Math.log(eBaja)) / t : Infinity;
+  const vientoAlta = (Math.log(eAlta) - Math.log(p50)) / t;
+  let forma = 0;
+  if (sigmaK) {
+    const e1 = energia(v50, k + sigmaK), e2 = energia(v50, Math.max(k - sigmaK, 0.5));
+    if (e1 > 0 && e2 > 0) forma = Math.abs(Math.log(e1) - Math.log(e2)) / 2;
+  }
+  const otros = sigmaCurva ** 2 + forma ** 2;
+  const p90 = vientoBaja === Infinity ? 0 : p50 * Math.exp(-t * Math.sqrt(vientoBaja ** 2 + otros));
+  const p10 = p50 * Math.exp(t * Math.sqrt(vientoAlta ** 2 + otros));
+  return {p50, p90, p10, t,
+          componentes: {viento_baja: vientoBaja, viento_alta: vientoAlta, forma_k: forma, curva_densidad: sigmaCurva}};
 }

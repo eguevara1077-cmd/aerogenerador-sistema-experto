@@ -22,7 +22,7 @@ from math import fsum
 
 from .. import rutas
 from ..datos import locales
-from ..dominio import experto
+from ..dominio import experto, incertidumbre
 
 CABECERA = "// Generado automaticamente desde analisis/datos/*.csv — no editar a mano\n" \
            "// Regenerar con: python -m aerogenerador generar-datos-js\n"
@@ -86,12 +86,23 @@ def _sitios() -> list[dict]:
     return sitios
 
 
+def _calibracion() -> dict:
+    """Uncertainty calibration (dominio/incertidumbre.py, from datos/evidencia_validacion.csv),
+    so the web applies exactly the same correction factors, k and spreads as Python."""
+    c = incertidumbre.calibracion()
+    return {"factor_era5": c.factor_era5, "n_region": c.n_region, "sigma_ln_factor": c.sigma_ln_factor,
+            "k": c.k, "sigma_k": c.sigma_k, "t90": incertidumbre.t90(c.grados_libertad),
+            "cv_interanual": c.cv_interanual, "n_estaciones": c.n_estaciones,
+            "altitud_sierra_m": incertidumbre.ALTITUD_SIERRA_M, "sigma_curva": incertidumbre.SIGMA_CURVA,
+            "sigma_medicion": incertidumbre.SIGMA_MEDICION, "z90": incertidumbre.Z90}
+
+
 def generar() -> str:
     """Full text of web/datos.js."""
     def js(nombre, valor):
         return f"const {nombre} = {json.dumps(valor, ensure_ascii=False)};\n"
     return (CABECERA + js("CATALOGO", _catalogo()) + js("DENSID", _densid())
-            + js("CURVAS", _curvas()) + js("SITIOS", _sitios()))
+            + js("CURVAS", _curvas()) + js("SITIOS", _sitios()) + js("CALIBRACION", _calibracion()))
 
 
 def main(argv=None):

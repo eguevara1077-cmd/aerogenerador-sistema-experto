@@ -1,0 +1,124 @@
+"""
+Tests for the multi-station validation (herramientas/validar_estaciones.py) on synthetic,
+network-free data: a deterministic Weibull series with a known shape k.
+"""
+import csv
+import tempfile
+import unittest
+from math import gamma, log
+from pathlib import Path
+
+from aerogenerador.herramientas import validar_estaciones as V
+from aerogenerador.interfaces import cli
+
+
+def serie_weibull(media: float, k: float, n: int = 8760) -> list[float]:
+    """Deterministic Weibull sample (inverse CDF on an even grid of probabilities)."""
+    c = media / gamma(1 + 1 / k)
+    return [c * (-log(1 - (i + 0.5) / n)) ** (1 / k) for i in range(n)]
+
+
+ESTACION = {"usaf": "000001", "nombre": "Sintetica", "region": "sierra", "elev_m": 2500.0}
+
+
+class TestValidarEstacion(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        vs = serie_weibull(5.0, 1.5)
+        tercio = len(vs) // 3
+        cls.por_anio = {2022: vs[:tercio], 2023: vs[tercio:2 * tercio], 2024: vs[2 * tercio:]}
+        era5 = {"v10": 2.5, "serie_10m": serie_weibull(2.5, 2.0)}
+        power = {"v10": 4.0}
+        cls.fila = V.validar_estacion(ESTACION, cls.por_anio, era5, power)
+
+    def test_sesgo_de_los_reanalisis(self):
+        self.assertAlmostEqual(self.fila["v_medido"], 5.0, places=2)
+        self.assertAlmostEqual(self.fila["factor_era5"], 2.0, places=2)   # 5.0 / 2.5
+        self.assertAlmostEqual(self.fila["factor_power"], 1.25, places=2)  # 5.0 / 4.0
+
+    def test_k_medido_y_k_era5(self):
+        self.assertAlmostEqual(self.fila["k_medido"], 1.5, delta=0.1)
+        self.assertAlmostEqual(self.fila["k_era5"], 2.0, delta=0.1)
+
+    def test_error_de_energia_por_metodo(self):
+        # True k = 1.5: assuming Rayleigh (k = 2) underestimates the energy of a low-k site,
+        # while the measured k reproduces the hourly energy closely.
+        self.assertLess(self.fila["err_k2_pct"], -5)
+        self.assertLess(abs(self.fila["err_kmedido_pct"]), abs(self.fila["err_k2_pct"]))
+        self.assertLess(abs(self.fila["err_kmedido_pct"]), 5)
+
+    def test_metadatos(self):
+        self.assertEqual(self.fila["anios"], "2022-2024")
+        self.assertEqual(self.fila["n_lecturas"], 8760)
+
+
+class TestResumenYCsv(unittest.TestCase):
+    def test_resumen_mediana_min_max(self):
+        filas = [{c: x for c in ("factor_era5", "factor_power", "k_medido", "k_era5", "cv_interanual",
+                                 "err_k2_pct", "err_ktesis_pct", "err_kmedido_pct", "err_kera5_pct")}
+                 for x in (1.0, 3.0, 2.0)]
+        r = V.resumir(filas)
+        self.assertEqual(r["factor_era5"], {"mediana": 2.0, "min": 1.0, "max": 3.0})
+
+    def test_escribe_csv_con_todas_las_columnas(self):
+        vs = serie_weibull(4.0, 2.0)
+        fila = V.validar_estacion(ESTACION, {2023: vs}, {"v10": 2.0, "serie_10m": vs}, {"v10": 4.0})
+        with tempfile.TemporaryDirectory() as tmp:
+            destino = Path(tmp) / "val.csv"
+            V.escribir_csv([fila], destino)
+            filas = list(csv.DictReader(open(destino, encoding="utf-8")))
+        self.assertEqual(list(filas[0]), V.COLUMNAS)
+        self.assertEqual(filas[0]["factor_era5"], "2.0000")
+
+
+class TestVerificacionCruzada(unittest.TestCase):
+    def test_sitio_coherente_con_los_demas_cae_en_el_rango(self):
+        # Three highland stations whose measured/ERA5 factor and k are consistent: each one,
+        # predicted from the other two, must land inside its [P90, P10] range near the P50.
+        filas, series = [], {}
+        for i, (factor, k) in enumerate(((1.70, 1.5), (1.75, 1.45), (1.80, 1.55))):
+            usaf = f"00000{i}"
+            vs = serie_weibull(5.0, k)
+            series[usaf] = vs
+            filas.append({"usaf": usaf, "nombre": f"E{i}", "region": "sierra", "elev_m": 2500.0,
+                          "factor_era5": factor, "k_medido": k, "cv_interanual": 0.05,
+                          "v_era5": 5.0 / factor})
+        casos = V.verificacion_cruzada(filas, series, turbinas=("Bergey Excel 10",))
+        self.assertEqual(len(casos), 3)
+        for c in casos:
+            self.assertTrue(c["dentro"], c)
+            self.assertLess(abs(c["p50"] / c["real"] - 1), 0.25)
+            self.assertLess(c["p90"], c["p50"])
+            self.assertLess(c["p50"], c["p10"])
+
+    def test_region_sin_otras_estaciones_se_omite(self):
+        vs = serie_weibull(4.0, 2.0)
+        filas = [{"usaf": "1", "nombre": "A", "region": "sierra", "elev_m": 2500.0, "factor_era5": 1.7,
+                  "k_medido": 1.5, "cv_interanual": 0.05, "v_era5": 2.0},
+                 {"usaf": "2", "nombre": "B", "region": "costa", "elev_m": 10.0, "factor_era5": 1.4,
+                  "k_medido": 2.2, "cv_interanual": 0.05, "v_era5": 2.0}]
+        self.assertEqual(V.verificacion_cruzada(filas, {"1": vs, "2": vs}), [])
+
+
+class TestEscrituraSegura(unittest.TestCase):
+    """The evidence table is the single calibration source: a partial run must never replace it."""
+
+    def test_solo_escribe_si_estan_todas_las_estaciones(self):
+        esperadas = ["1", "2", "3"]
+        self.assertEqual(V.estaciones_faltantes([{"usaf": u} for u in esperadas], esperadas), [])
+        self.assertEqual(V.estaciones_faltantes([{"usaf": "1"}, {"usaf": "3"}], esperadas), ["2"])
+
+    def test_anios_sin_cobertura_suficiente(self):
+        completo = [((2023, 1, 1 + d % 28, h), 3.0) for d in range(365) for h in range(24)]
+        sinoptico = [((2022, 1, 1 + d % 28, h), 3.0) for d in range(365) for h in (0, 6, 12, 18)]
+        self.assertEqual(V.anios_sin_cobertura({2022: sinoptico, 2023: completo}), [2022])
+        self.assertEqual(V.anios_sin_cobertura({2023: completo, 2024: []}), [2024])
+
+
+class TestComando(unittest.TestCase):
+    def test_registrado_en_la_cli(self):
+        self.assertIn("validar-estaciones", cli.COMANDOS)
+
+
+if __name__ == "__main__":
+    unittest.main()
