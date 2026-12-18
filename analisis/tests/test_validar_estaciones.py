@@ -115,6 +115,25 @@ class TestEscrituraSegura(unittest.TestCase):
         self.assertEqual(V.anios_sin_cobertura({2023: completo, 2024: []}), [2024])
 
 
+class TestDecisionDeEscritura(unittest.TestCase):
+    def test_corrida_completa_escribe(self):
+        self.assertEqual(V.decidir_escritura([], sin_csv=False)[:2], (True, 0))
+
+    def test_corrida_parcial_no_escribe_y_falla(self):
+        escribir, codigo, mensaje = V.decidir_escritura(["842030"], sin_csv=False)
+        self.assertEqual((escribir, codigo), (False, 1))
+        self.assertIn("842030", mensaje)
+        self.assertIn("se conserva", mensaje)
+
+    def test_sin_csv_es_solo_diagnostico(self):
+        # --sin-csv never writes: a partial run is reported, not treated as a failed write.
+        escribir, codigo, mensaje = V.decidir_escritura(["842030"], sin_csv=True)
+        self.assertEqual((escribir, codigo), (False, 0))
+        self.assertIn("842030", mensaje)
+        self.assertNotIn("vuelve a intentarlo", mensaje)
+        self.assertEqual(V.decidir_escritura([], sin_csv=True)[:2], (False, 0))
+
+
 class TestComando(unittest.TestCase):
     def test_registrado_en_la_cli(self):
         self.assertIn("validar-estaciones", cli.COMANDOS)

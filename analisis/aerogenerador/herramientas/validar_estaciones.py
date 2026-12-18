@@ -195,12 +195,22 @@ def main(argv=None):
         print(f"  energia real dentro de [P90, P10]: {dentro}/{len(casos)}")
         print(f"  error del P50: mediana {statistics.median(errores) * 100:+.0f} %  "
               f"[{min(errores) * 100:+.0f} %, {max(errores) * 100:+.0f} %]")
-    faltan = estaciones_faltantes(filas, [e["usaf"] for e in estaciones])
-    if faltan:
-        print(f"\nNo se reescribe {DESTINO.relative_to(rutas.RAIZ)}: faltan las estaciones {faltan}. "
-              "La calibracion vigente se conserva; vuelve a intentarlo.")
-        return 1
-    if not a.sin_csv:
+    escribir, codigo, mensaje = decidir_escritura(
+        estaciones_faltantes(filas, [e["usaf"] for e in estaciones]), a.sin_csv)
+    if escribir:
         escribir_csv(filas)
-        print(f"\nEvidencia guardada en {DESTINO.relative_to(rutas.RAIZ)}")
-    return 0
+    print("\n" + mensaje)
+    return codigo
+
+
+def decidir_escritura(faltan: list[str], sin_csv: bool) -> tuple[bool, int, str]:
+    """(write the evidence table?, exit code, message). A partial run never replaces the
+    calibration; with --sin-csv nothing is written, so a partial run is only reported."""
+    nombre = DESTINO.relative_to(rutas.RAIZ)
+    if sin_csv:
+        nota = f" Faltan las estaciones {faltan}." if faltan else ""
+        return False, 0, f"--sin-csv: no se escribe {nombre}.{nota}"
+    if faltan:
+        return False, 1, (f"No se reescribe {nombre}: faltan las estaciones {faltan}. "
+                          "La calibracion vigente se conserva; vuelve a intentarlo.")
+    return True, 0, f"Evidencia guardada en {nombre}"
