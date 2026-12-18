@@ -3,6 +3,27 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
 [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Corregido
+- **Sesgo diurno en la validación.** Latacunga y Cuenca pasaban el filtro de cobertura pero les
+  faltaba la noche (horas calmadas) en el 66-80 % de los días: su media salía inflada un 13,5 % y
+  un 10,2 %. Ahora cada hora del día debe aparecer al menos el 15 % de los días de un año, y la
+  media, el k y la energía de referencia se equilibran por hora. ERA5 se compara en los mismos años.
+- Una estación con un solo año útil (Cuenca) entraba en la calibración con variabilidad interanual 0
+  en vez de desconocida: ahora queda vacía y no cuenta en la mediana (4,8 % en lugar de 4,1 %).
+
+### Cambiado
+- Recalibración con los datos equilibrados: factor de ERA5 sierra 1,63 (antes 1,75) y costa 1,37;
+  k sierra 1,38 (antes 1,49) y costa 2,24.
+- Una región necesita 3 estaciones para usar su propia dispersión; con menos (la costa) se usa la
+  de todas las estaciones. Validación cruzada: 16 de 20 casos dentro del rango del 80 % [P90, P10],
+  lo esperable (antes 20/20, en parte por el sesgo).
+
+### Añadido
+- Pruebas de la interfaz web en Chrome dentro de la CI, con las peticiones externas bloqueadas
+  (`analisis/tests/web/probar_web.mjs`).
+
 ## [1.0.1] — 2026-12-18
 
 ### Corregido

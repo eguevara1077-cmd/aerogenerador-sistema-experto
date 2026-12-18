@@ -2,18 +2,21 @@
 Energy uncertainty: P90 / P50 / P10, calibrated with measured wind at several stations
 (herramientas/validar_estaciones.py -> datos/evidencia_validacion.csv).
 
-Validation findings that drive the model (5 Ecuador stations, NOAA ISD 2022-2024):
+Validation findings that drive the model (5 Ecuador stations, NOAA ISD 2022-2024, statistics
+balanced by hour of the day so stations that miss calm night hours are not biased upwards):
   - ERA5 underestimates the measured 10 m wind at every station, more in the highlands
-    (measured/ERA5 = 1.59-1.95) than on the coast (1.24-1.54): the reanalysis wind is corrected
+    (measured/ERA5 = 1.58-1.73) than on the coast (1.23-1.54): the reanalysis wind is corrected
     by a REGIONAL factor (geometric mean of the region's stations).
-  - Assuming Rayleigh (k = 2) when only the mean wind is known errs by -52 % to +15 % in energy:
-    measured k is ~1.5 in the highlands and ~2.25 on the coast, so k is set by region.
+  - Assuming Rayleigh (k = 2) when only the mean wind is known errs by -55 % to +15 % in energy:
+    measured k is ~1.4 in the highlands and ~2.25 on the coast, so k is set by region.
 
-Method (chosen by leave-one-out cross-validation: the measured energy fell inside [P90, P10] in
-20 of 20 station-turbine cases, P50 median error +2 %; a linear-normal version covered only 12/20):
-  - Wind uncertainty is multiplicative (log space). Its spread is the pooled within-region
-    standard deviation of ln(factor), inflated by sqrt(1 + 1/n) to predict a NEW site, with a
-    one-sided Student-t quantile because it comes from very few stations.
+Method (checked by leave-one-out cross-validation: the measured energy fell inside the 80 %
+range [P90, P10] in 16 of 20 station-turbine cases, i.e. the nominal 80 %; the 4 misses are Manta,
+whose factor is below every other station's, so the remaining ones cannot anticipate it):
+  - Wind uncertainty is multiplicative (log space). A region with >= 3 stations uses its own
+    spread of ln(factor); with fewer, the spread of ALL stations (which also contains the
+    differences between regions, so it is wider). It is inflated by sqrt(1 + 1/n) to predict a
+    NEW site, with a one-sided Student-t quantile because it comes from very few stations.
   - Energy is evaluated at the wind quantiles themselves (energy grows ~ v^2-v^3, so the range is
     asymmetric: the upside is wider).
   - Weibull shape (k +/- sigma_k) and power curve/density (5 %) are added in quadrature on ln E.
@@ -28,6 +31,7 @@ from ..datos import locales
 ALTITUD_SIERRA_M = 1500.0   # validation stations: highlands 2400-2806 m, coast 6-15 m
 SIGMA_CURVA = 0.05          # power curve + density correction (relative)
 SIGMA_MEDICION = 0.03       # calibrated cup anemometer, for measured hourly series
+MIN_ESTACIONES_DISPERSION = 3  # a region needs this many stations to estimate its own spread
 Z90 = 1.2816                # normal one-sided 90 % quantile
 # One-sided 90 % Student-t quantiles by degrees of freedom (beyond the table -> normal).
 _T90 = {1: 3.078, 2: 1.886, 3: 1.638, 4: 1.533, 5: 1.476, 6: 1.440, 7: 1.415, 8: 1.397,
@@ -45,10 +49,10 @@ def t90(grados_libertad: int) -> float:
 class Calibracion:
     factor_era5: dict = field(default_factory=dict)   # region -> geometric mean measured/ERA5
     n_region: dict = field(default_factory=dict)      # region -> number of stations
-    sigma_ln_factor: float = 0.0   # pooled within-region sd of ln(measured/ERA5)
+    sigma_ln_factor: dict = field(default_factory=dict)  # region -> sd of ln(measured/ERA5)
     k: dict = field(default_factory=dict)             # region -> median measured k
     sigma_k: float = 0.0           # pooled within-region sd of k
-    grados_libertad: int = 1       # n stations - n regions
+    grados_libertad: dict = field(default_factory=dict)  # region -> degrees of freedom of its sd
     cv_interanual: float = 0.05    # median coefficient of variation of yearly means
     n_estaciones: int = 0
 
@@ -64,14 +68,22 @@ def calibrar(filas: list[dict]) -> Calibracion:
     regiones = sorted({f["region"] for f in filas})
     ln_f = {r: [log(float(f["factor_era5"])) for f in filas if f["region"] == r] for r in regiones}
     ks = {r: [float(f["k_medido"]) for f in filas if f["region"] == r] for r in regiones}
-    sigma_ln, gl = _pooled_sd(ln_f)
+    todos = [x for v in ln_f.values() for x in v]
+    sigma_ln, gl = {}, {}
+    for r, v in ln_f.items():
+        propia = len(v) >= MIN_ESTACIONES_DISPERSION
+        muestra = v if propia else todos
+        sigma_ln[r] = statistics.stdev(muestra) if len(muestra) > 1 else 0.0
+        gl[r] = max(len(muestra) - 1, 1)
     sigma_k, _ = _pooled_sd(ks)
     return Calibracion(
         factor_era5={r: exp(statistics.mean(v)) for r, v in ln_f.items()},
         n_region={r: len(v) for r, v in ln_f.items()},
         sigma_ln_factor=sigma_ln, k={r: statistics.median(v) for r, v in ks.items()},
-        sigma_k=sigma_k, grados_libertad=max(gl, 1),
-        cv_interanual=statistics.median(float(f["cv_interanual"]) for f in filas),
+        sigma_k=sigma_k, grados_libertad=gl,
+        # single-year stations have an unknown CV (empty in the CSV): left out of the median
+        cv_interanual=statistics.median(float(f["cv_interanual"]) for f in filas
+                                        if f["cv_interanual"] not in ("", None)),
         n_estaciones=len(filas))
 
 
@@ -97,8 +109,8 @@ def correccion_era5(altura_m: float, cal: Calibracion | None = None) -> dict:
     cal = cal or calibracion()
     reg = region(altura_m)
     return {"region": reg, "factor": cal.factor_era5[reg],
-            "sigma_ln": cal.sigma_ln_factor * sqrt(1 + 1 / cal.n_region[reg]),
-            "t": t90(cal.grados_libertad)}
+            "sigma_ln": cal.sigma_ln_factor[reg] * sqrt(1 + 1 / cal.n_region[reg]),
+            "t": t90(cal.grados_libertad[reg])}
 
 
 def sigma_viento_medido(anios: float, cal: Calibracion | None = None) -> float:

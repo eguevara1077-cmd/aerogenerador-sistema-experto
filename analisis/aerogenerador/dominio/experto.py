@@ -81,19 +81,29 @@ def factores_weibull(viento: float, K: float | None = None) -> tuple[float, floa
     return K, viento / gamma(1.0 + 1.0 / K)
 
 
-def k_desde_datos(velocidades) -> float | None:
+def k_desde_datos(velocidades, pesos=None) -> float | None:
     """Estima el factor de forma K de Weibull a partir de la dispersion real de
     los datos, con el estimador empirico k = (sigma/media)^(-1.086) (Justus),
-    valido aproximadamente para 1 <= k <= 10. Devuelve None si no hay datos utiles."""
-    vs = [v for v in velocidades if v is not None and 0 <= v <= 40]
-    if len(vs) < 10:
+    valido aproximadamente para 1 <= k <= 10. Devuelve None si no hay datos utiles.
+    `pesos` (opcional) pondera cada lectura, p. ej. para que cada hora del dia pese igual
+    cuando una estacion no mide todas las horas con la misma frecuencia."""
+    velocidades = list(velocidades)
+    if pesos is None:
+        pesos = [1.0] * len(velocidades)
+    else:
+        pesos = list(pesos)
+        if len(pesos) != len(velocidades):
+            raise ValueError("pesos y velocidades deben tener la misma longitud")
+    pares = [(v, w) for v, w in zip(velocidades, pesos) if v is not None and 0 <= v <= 40]
+    if len(pares) < 10:
         return None
     # math.fsum is correctly rounded: the same K on every Python version and in any order
     # (builtin sum() rounds differently since 3.12, and web/datos.js embeds this value).
-    media = fsum(vs) / len(vs)
+    total = fsum(w for _, w in pares)
+    media = fsum(v * w for v, w in pares) / total
     if media <= 0:
         return None
-    var = fsum((v - media) ** 2 for v in vs) / len(vs)
+    var = fsum(w * (v - media) ** 2 for v, w in pares) / total
     sigma = sqrt(var)
     if sigma <= 0:
         return None

@@ -286,8 +286,8 @@ function regionDe(alturaM) {
 function correccionEra5(alturaM) {
   const region = regionDe(alturaM);
   return {region, factor: CALIBRACION.factor_era5[region],
-          sigma_ln: CALIBRACION.sigma_ln_factor * Math.sqrt(1 + 1 / CALIBRACION.n_region[region]),
-          t: CALIBRACION.t90};
+          sigma_ln: CALIBRACION.sigma_ln_factor[region] * Math.sqrt(1 + 1 / CALIBRACION.n_region[region]),
+          t: CALIBRACION.t90[region]};
 }
 
 function kRegional(alturaM) {

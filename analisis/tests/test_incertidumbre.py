@@ -23,25 +23,36 @@ class TestCalibracion(unittest.TestCase):
         self.assertAlmostEqual(c.factor_era5["sierra"], exp(statistics.mean(map(log, (1.6, 2.0, 1.8)))))
         self.assertAlmostEqual(c.factor_era5["costa"], sqrt(1.2 * 1.5))
         self.assertEqual(c.n_region, {"sierra": 3, "costa": 2})
-        self.assertEqual(c.grados_libertad, 3)   # 5 stations - 2 regions
 
-    def test_dispersion_agrupada_dentro_de_region(self):
+    def test_dispersion_propia_con_3_estaciones_y_global_con_menos(self):
+        # A region needs >= 3 stations to estimate its own spread; with fewer (here the coast)
+        # the spread of ALL stations is used, which also contains between-region differences
+        # (conservative). Leave-one-out showed a pooled spread made the coast ranges too narrow.
         c = I.calibrar(FILAS)
-        ls, lc = [log(x) for x in (1.6, 2.0, 1.8)], [log(x) for x in (1.2, 1.5)]
-        res = [x - statistics.mean(ls) for x in ls] + [x - statistics.mean(lc) for x in lc]
-        self.assertAlmostEqual(c.sigma_ln_factor, sqrt(sum(r * r for r in res) / 3))
+        ls = [log(x) for x in (1.6, 2.0, 1.8)]
+        todos = ls + [log(x) for x in (1.2, 1.5)]
+        self.assertAlmostEqual(c.sigma_ln_factor["sierra"], statistics.stdev(ls))
+        self.assertEqual(c.grados_libertad["sierra"], 2)
+        self.assertAlmostEqual(c.sigma_ln_factor["costa"], statistics.stdev(todos))
+        self.assertEqual(c.grados_libertad["costa"], 4)
         self.assertAlmostEqual(c.k["sierra"], 1.5)
         self.assertAlmostEqual(c.k["costa"], 2.25)
         self.assertAlmostEqual(c.cv_interanual, 0.05)
+
+    def test_cv_desconocido_no_cuenta_en_la_mediana(self):
+        filas = FILAS[:4] + [fila(1.5, "costa", 2.3, "")]   # single-year station: CV unknown
+        self.assertAlmostEqual(I.calibrar(filas).cv_interanual, statistics.median([0.02, 0.08, 0.05, 0.04]))
 
     def test_calibracion_real_desde_la_evidencia(self):
         c = I.calibracion()
         self.assertEqual(c.n_estaciones, 5)
         self.assertEqual(c.n_region, {"sierra": 3, "costa": 2})
-        self.assertTrue(1.7 < c.factor_era5["sierra"] < 1.8)
-        self.assertTrue(1.35 < c.factor_era5["costa"] < 1.45)
-        self.assertAlmostEqual(c.k["sierra"], 1.49, places=2)
-        self.assertAlmostEqual(c.k["costa"], 2.25, places=2)
+        # hour-balanced evidence (2026-12-18): sierra 1.58-1.73, coast 1.23-1.54
+        self.assertTrue(1.6 < c.factor_era5["sierra"] < 1.7)
+        self.assertTrue(1.3 < c.factor_era5["costa"] < 1.45)
+        self.assertTrue(1.3 < c.k["sierra"] < 1.5)
+        self.assertTrue(2.1 < c.k["costa"] < 2.4)
+        self.assertLess(c.sigma_ln_factor["sierra"], c.sigma_ln_factor["costa"])
 
 
 class TestRegionYCorreccion(unittest.TestCase):
@@ -55,8 +66,11 @@ class TestRegionYCorreccion(unittest.TestCase):
         r = I.correccion_era5(2800, c)
         self.assertEqual(r["region"], "sierra")
         self.assertAlmostEqual(r["factor"], c.factor_era5["sierra"])
-        self.assertAlmostEqual(r["sigma_ln"], c.sigma_ln_factor * sqrt(1 + 1 / 3))
-        self.assertEqual(r["t"], 1.638)       # Student t, 3 degrees of freedom
+        self.assertAlmostEqual(r["sigma_ln"], c.sigma_ln_factor["sierra"] * sqrt(1 + 1 / 3))
+        self.assertEqual(r["t"], 1.886)       # Student t, 2 degrees of freedom (3 stations)
+        costa = I.correccion_era5(10, c)
+        self.assertAlmostEqual(costa["sigma_ln"], c.sigma_ln_factor["costa"] * sqrt(1 + 1 / 2))
+        self.assertEqual(costa["t"], 1.533)   # 4 degrees of freedom (all 5 stations)
         self.assertEqual(I.k_regional(10, c), (2.25, c.sigma_k))
 
     def test_t90(self):

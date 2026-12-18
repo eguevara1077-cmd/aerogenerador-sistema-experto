@@ -51,9 +51,9 @@ VB6 + DAO dependen de componentes retirados). Este repositorio es un **proyecto 
   (potencia nominal × horas útiles) **sobreestima la energía entre 3× y 7×** según la turbina
   (datos reales de Miraval; detalle en `analisis/ANALISIS.md`).
 - **Validación honesta** contra medición real: Miraval y **5 estaciones medidas de NOAA** (2022-2024).
-  ERA5 subestima siempre el viento (×1,38 costa, ×1,75 sierra) y suponer k = 2 fallaba hasta un 52 %
+  ERA5 subestima siempre el viento (×1,37 costa, ×1,63 sierra) y suponer k = 2 fallaba hasta un 55 %
   en la sierra; el motor corrige ambos y da la energía como **rango P90/P50/P10**, verificado por
-  validación cruzada (20 de 20 casos dentro del rango).
+  validación cruzada (16 de 20 casos dentro del rango del 80 %, lo esperado).
 - **Demostración neuro-simbólica:** un modelo de lenguaje (Claude) entiende la pregunta en
   español libre y el **motor de reglas** hace la física — *el lenguaje lo pone la IA; los números
   y la decisión los pone el motor, que no puede inventar.*
@@ -93,7 +93,7 @@ python -m aerogenerador servidor    # y abre http://localhost:8000
 ## Estado
 
 - **Versión 1.0.1** (`python -m aerogenerador --version`). Cambios por versión en [`CHANGELOG.md`](CHANGELOG.md).
-- **149 pruebas** automatizadas en verde: motor físico, incertidumbre, validación, diseño por rotor/potencia, **paridad
+- **165 pruebas** automatizadas (más una prueba de la web en Chrome) en verde: motor físico, incertidumbre, validación, diseño por rotor/potencia, **paridad
   Python↔JavaScript** (la web da los mismos números que la CLI), `datos.js` al día con los CSV,
   comandos de la CLI y protección del servidor puente. Ejecutar: `cd analisis && python -m unittest`.
 - **Integración continua:** GitHub Actions ejecuta todas las pruebas en Ubuntu y Windows en cada push.
@@ -103,14 +103,16 @@ python -m aerogenerador servidor    # y abre http://localhost:8000
 
 ## Hoja de ruta
 
-1. **Más estaciones medidas.** La calibración usa 5 (3 sierra, 2 costa). Torres anemométricas de
-   INAMHI o de proyectos eólicos reducirían el rango P90–P10 y validarían sitios ventosos de
-   cresta (el k regional viene de aeropuertos con poco viento).
+1. **Más estaciones medidas.** En NOAA no hay más estaciones de Ecuador con cobertura horaria
+   suficiente (revisado en 2026-12: las demás son trihorarias incompletas o solo diurnas). Torres
+   anemométricas de INAMHI o de proyectos eólicos reducirían el rango P90–P10, sobre todo en la
+   costa (2 estaciones muy distintas), y validarían sitios ventosos de cresta.
 2. **Motor único.** Hoy el cálculo existe en Python y en JavaScript, unidos por pruebas de paridad
    a 1e-9. Ejecutar el motor de Python en el navegador (Pyodide) eliminaría la duplicación, a
    cambio de una descarga inicial de ~10 MB y de reescribir la interfaz; se pospone mientras la
    paridad siga garantizada por pruebas.
-3. **Pruebas de interfaz automatizadas** en la CI (hoy la web se prueba con Chrome en local).
+3. ~~Pruebas de interfaz automatizadas en la CI~~ — hecho: la CI prueba la web en Chrome sin
+   conexión a las APIs externas (`analisis/tests/web/probar_web.mjs`).
 
 ## Licencia
 

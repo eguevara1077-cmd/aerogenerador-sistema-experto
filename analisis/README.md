@@ -103,12 +103,14 @@ python -m aerogenerador validar-estaciones   # viento medido NOAA en 5 estacione
 
 Compara el viento **medido** (2022-2024) de Quito, Latacunga, Cuenca, Guayaquil y Manta con ERA5
 y NASA POWER, y guarda la evidencia en `datos/evidencia_validacion.csv`. Resultado: **ERA5
-subestima siempre** (sierra ×1,75, costa ×1,38), NASA POWER no tiene un sesgo consistente y el
-k medido es ~1,5 en la sierra (Rayleigh k = 2 subestimaba la energía 21-52 %).
+subestima siempre** (sierra ×1,63, costa ×1,37), NASA POWER no tiene un sesgo consistente y el
+k medido es ~1,4 en la sierra (Rayleigh k = 2 subestimaba la energía 34-55 %). Las estadísticas se
+equilibran por hora del día: dos estaciones casi no medían de noche y su media salía inflada.
 
 Con esa calibración, `clima` y la web **corrigen** el viento de ERA5, usan el k regional y dan la
 energía como **P90 / P50 / P10** (P90: se supera con 90 % de probabilidad). En validación cruzada
-dejando una estación fuera, la energía medida cayó dentro de [P90, P10] en 20 de 20 casos.
+dejando una estación fuera, la energía medida cayó dentro de [P90, P10] (rango del 80 %) en 16 de
+20 casos, lo esperable; los 4 fallos son de Manta, la estación costera atípica.
 Detalle y límites en [`ANALISIS.md`](ANALISIS.md#validación-multi-estación-e-incertidumbre-2026).
 
 #### Fuente de alta resolución: Global Wind Atlas (250 m, opcional)
@@ -258,7 +260,7 @@ referencia como argumento opcional (`densidad(..., tabla=)`, `seleccionar_aeroge
 - **Densidad** del aire: tabla real `DENSID.DBF` interpolada por altura y temperatura (o
   correlación barométrica `ρ = P/(R·T)` fuera de la tabla).
 - **Distribución de viento**: Weibull; con solo la velocidad media se usa el **k regional medido**
-  (sierra 1,49; costa 2,25) en vez de Rayleigh (k = 2), que fallaba hasta un 52 % en la sierra.
+  (sierra 1,38; costa 2,24) en vez de Rayleigh (k = 2), que fallaba hasta un 55 % en la sierra.
 - **Potencia**: integración de `½·ρ·v³·pdf(v)` (método del trapecio), mapeada a potencia comercial.
 - **Energía real**: suma hora a hora de la curva del fabricante, corregida por densidad
   (IEC 61400-12 simplificado: `P_sitio = P_curva × ρ_sitio/1,225`). El método nominal × horas

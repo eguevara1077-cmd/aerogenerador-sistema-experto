@@ -21,10 +21,13 @@ URL = "https://noaa-isd-pds.s3.amazonaws.com/isd-lite/data/{anio}/{usaf}-{wban}-
 CACHE = rutas.DATOS / "noaa_cache"
 FALTANTE = -9999
 
-# Coverage filter (S1): at least half of the hours of the year, spread over >= 20 distinct
-# UTC hours, so 3-hourly or daytime-only stations do not bias the mean by the diurnal cycle.
+# Coverage filter per station-year: at least half of the hours of the year, AND every hour of
+# the day present on at least 15 % of the days. The second condition matters: a station can
+# report all 24 hours at some point of the year and still miss the (calm) night hours on most
+# days, which biases its mean wind upwards (Latacunga +13.5 %, Cuenca +10.2 %). With every hour
+# reasonably sampled, the hour-balanced statistics of validar_estaciones remove the bias.
 FRACCION_MIN = 0.5
-HORAS_DISTINTAS_MIN = 20
+FRACCION_HORA_MIN = 0.15
 
 
 def parsear_isd_lite(texto: str) -> list[tuple[tuple[int, int, int, int], float]]:
@@ -47,10 +50,23 @@ def cobertura(lecturas) -> tuple[int, int]:
     return len(lecturas), len({clave[3] for clave, _ in lecturas})
 
 
+def _dias_del_anio(anio: int) -> int:
+    return 366 if (anio % 4 == 0 and anio % 100 != 0) or anio % 400 == 0 else 365
+
+
+def cobertura_por_hora(lecturas, anio: int) -> dict[int, float]:
+    """{UTC hour: fraction of the year's days with a reading at that hour}."""
+    dias = {h: set() for h in range(24)}
+    for (y, m, d, h), _ in lecturas:
+        dias[h].add((y, m, d))
+    total = _dias_del_anio(anio)
+    return {h: len(ds) / total for h, ds in dias.items()}
+
+
 def pasa_filtro(lecturas, anio: int) -> bool:
-    horas_anio = 8784 if (anio % 4 == 0 and anio % 100 != 0) or anio % 400 == 0 else 8760
-    n, distintas = cobertura(lecturas)
-    return n >= FRACCION_MIN * horas_anio and distintas >= HORAS_DISTINTAS_MIN
+    if len(lecturas) < FRACCION_MIN * 24 * _dias_del_anio(anio):
+        return False
+    return min(cobertura_por_hora(lecturas, anio).values()) >= FRACCION_HORA_MIN
 
 
 def _descargar(usaf: str, wban: str, anio: int, archivo: Path, timeout: int):

@@ -444,41 +444,50 @@ Hasta aquí la validación del viento descansaba en **una sola estación y un so
 ### Datos
 
 Viento horario medido de **NOAA ISD-Lite** (público, sin clave; bucket `noaa-isd-pds`), 2022-2024.
-De 40 estaciones de Ecuador, solo 5 pasan un filtro objetivo de cobertura: al menos la mitad de las
-horas de cada año y 20 o más horas UTC distintas (las demás son trihorarias o solo diurnas, lo que
-sesga la media por el ciclo diario).
+De 40 estaciones de Ecuador, solo 5 tienen datos útiles. Un año de una estación se usa solo si tiene
+al menos la mitad de las horas y **cada hora del día aparece al menos el 15 % de los días**; las
+estadísticas (media, k, energía de referencia) se **equilibran por hora**, de modo que cada hora del
+día pesa lo mismo.
+
+Por qué importa: el primer filtro («20 horas distintas en el año») aceptaba a Latacunga y Cuenca
+aunque les faltaba la noche local, las horas más calmadas, en el 66-80 % de los días. Su media
+simple salía inflada un **13,5 %** y un **10,2 %**, y con ella el factor de corrección de la sierra
+(1,75 en lugar de 1,63). Ahora Cuenca usa solo 2022 (el único año con noches) y Latacunga 2022-2023,
+con la media equilibrada; ERA5 se compara en los mismos años.
 
 ```bash
 python -m aerogenerador validar-estaciones    # reproduce todo y reescribe datos/evidencia_validacion.csv
 ```
 
-| Estación | Región | Altitud | V medida | k medido | Medido / ERA5 | Medido / NASA POWER | CV interanual |
-|---|---|---|---|---|---|---|---|
-| Quito - Tababela | sierra | 2400 m | 2,51 m/s | 1,35 | 1,59 | 0,71 | 0,8 % |
-| Latacunga | sierra | 2806 m | 4,02 m/s | 1,61 | 1,95 | 1,65 | 5,2 % |
-| Cuenca | sierra | 2532 m | 2,48 m/s | 1,49 | 1,74 | 0,76 | 9,5 % |
-| Guayaquil | costa | 6 m | 3,43 m/s | 2,31 | 1,54 | 0,93 | 6,1 % |
-| Manta | costa | 15 m | 3,45 m/s | 2,19 | 1,24 | 0,81 | 4,1 % |
+| Estación | Región | Altitud | Años | V medida (equilibrada) | Sesgo de la media simple | k medido | Medido / ERA5 | Medido / NASA POWER | CV interanual |
+|---|---|---|---|---|---|---|---|---|---|
+| Quito - Tababela | sierra | 2400 m | 2022-2024 | 2,52 m/s | −0,2 % | 1,35 | 1,60 | 0,72 | 0,9 % |
+| Latacunga | sierra | 2806 m | 2022-2023 | 3,49 m/s | +12,2 % | 1,44 | 1,73 | 1,44 | 5,6 % |
+| Cuenca | sierra | 2532 m | 2022 | 2,18 m/s | +0,5 % | 1,38 | 1,58 | 0,67 | — |
+| Guayaquil | costa | 6 m | 2022-2024 | 3,43 m/s | +0,0 % | 2,31 | 1,54 | 0,93 | 6,2 % |
+| Manta | costa | 15 m | 2022-2024 | 3,42 m/s | +0,8 % | 2,17 | 1,23 | 0,81 | 4,1 % |
 
 ### Hallazgos
 
-1. **ERA5 subestima el viento en todas las estaciones**, más en la sierra (×1,59–1,95) que en la
-   costa (×1,24–1,54). Coherente con Miraval (×2,74).
-2. **NASA POWER no tiene un sesgo consistente** (×0,71–1,65): no sirve para corregir con un factor
+1. **ERA5 subestima el viento en todas las estaciones**, más en la sierra (×1,58–1,73, muy
+   homogénea) que en la costa (×1,23–1,54, heterogénea). Coherente con Miraval (×2,74).
+2. **NASA POWER no tiene un sesgo consistente** (×0,67–1,44): no sirve para corregir con un factor
    fijo; se muestra solo como referencia.
 3. **Suponer Rayleigh (k = 2) es el mayor error del motor en la sierra.** El k medido allí es
-   1,35–1,61; con k = 2 la energía (hora a hora con curvas reales, contra la serie medida) sale
-   entre **−21 % y −52 %**. En la costa (k ≈ 2,2) sale **+12 % a +15 %**. Con el k medido, el error
-   baja a **−8 % … +2 %**. El k de ERA5 apenas ayuda (−21 % … +17 %).
-4. La variabilidad interanual del viento medio es moderada: 1–10 %.
+   1,35–1,44; con k = 2 la energía (con curvas reales, contra la serie medida equilibrada por hora)
+   sale entre **−34 % y −55 %**. En la costa (k ≈ 2,2) sale **+12 % a +15 %**. Con el k medido, el
+   error baja a **−8 % … +2 %**. El k de ERA5 apenas ayuda (−46 % … +17 %).
+4. La variabilidad interanual del viento medio es moderada: 1–6 %.
 
 ### Modelo de incertidumbre (`aerogenerador/dominio/incertidumbre.py`)
 
 - **Corrección del valor central** (decisión del proyecto): viento = ERA5 × factor **regional**
-  (sierra 1,75; costa 1,38, medias geométricas) y k **regional** (sierra 1,49; costa 2,25). La
+  (sierra 1,63; costa 1,37, medias geométricas) y k **regional** (sierra 1,38; costa 2,24). La
   región se decide por altitud (sierra desde 1500 m). Los valores sin corregir se siguen mostrando.
-- **Viento** en escala logarítmica: dispersión agrupada dentro de cada región, ampliada por
-  √(1 + 1/n) para predecir un sitio **nuevo**, con cuantil t de Student (hay pocas estaciones).
+- **Viento** en escala logarítmica. Una región con 3 estaciones o más usa su propia dispersión
+  (sierra); con menos (costa, 2 estaciones) se usa la dispersión de todas las estaciones, que incluye
+  las diferencias entre regiones y es más amplia. Se amplía por √(1 + 1/n) para predecir un sitio
+  **nuevo**, con cuantil t de Student (hay pocas estaciones).
 - La energía se evalúa **en los cuantiles del viento** (la energía crece ~v²–v³, así que el rango es
   asimétrico). Forma k (k ± σk) y curva/densidad (5 %) se suman en cuadratura sobre ln E.
 - Con series horarias medidas, el viento solo lleva anemómetro (3 %) y variabilidad interanual.
@@ -486,9 +495,18 @@ python -m aerogenerador validar-estaciones    # reproduce todo y reescribe datos
   recalibra. La web recibe la misma calibración vía `web/datos.js`.
 
 **Validación cruzada dejando una estación fuera** (se calibra con las otras 4 y se predice la quinta
-desde ERA5): la energía medida cae dentro de [P90, P10] en **20 de 20** casos estación-turbina, y el
-P50 tiene un error mediano de **+2 %** (extremos −55 % y +103 %). Una primera versión lineal con un
-factor único solo cubría 12/20 y se descartó.
+desde ERA5): la energía medida cae dentro de [P90, P10] en **16 de 20** casos estación-turbina. Como
+[P90, P10] es un rango del 80 %, eso es justo lo esperable de un modelo bien calibrado. El P50 tiene
+un error mediano de **−4 %** (extremos −56 % y +107 %). Los 12 casos de la sierra caen dentro; los
+4 que quedan fuera son de Manta, cuyo factor (1,23) está por debajo del de todas las demás
+estaciones, así que las restantes no pueden anticiparlo: la costa es heterogénea y solo tiene 2
+estaciones.
+
+Historia del modelo, por transparencia: una versión lineal con un factor único cubría 12/20; la
+versión regional con datos sin equilibrar llegó a 20/20, pero en parte porque el sesgo diurno de
+Latacunga y Cuenca ensanchaba artificialmente todos los rangos. Con los datos equilibrados, una
+dispersión agrupada entre regiones volvía a cubrir solo 12/20 (rangos costeros demasiado
+estrechos); la regla de «3 estaciones para estimar la dispersión propia» da el 16/20 actual.
 
 ### Dónde se aplica
 
@@ -502,8 +520,9 @@ factor único solo cubría 12/20 y se descartó.
 
 ### Límites
 
-- **Solo 5 estaciones** (3 sierra, 2 costa) y 3 años: los factores son evidencia regional, no una
-  ley. La calibración se hizo en Ecuador; fuera de Ecuador continental la CLI lo advierte.
+- **Solo 5 estaciones** (3 sierra, 2 costa) y 1-3 años cada una: los factores son evidencia
+  regional, no una ley. La costa, con 2 estaciones muy distintas, es la región menos fiable. La
+  calibración se hizo en Ecuador; fuera de Ecuador continental la CLI lo advierte.
 - Anemómetros de **aeropuerto a 10 m** en terreno relativamente abierto y con poco viento (2,5–4 m/s):
   crestas ventosas como Villonaco pueden tener otro régimen (k más alto).
 - El rango es **amplio** (en sitios de poco viento P10/P90 puede superar 5×). Es lo honesto con

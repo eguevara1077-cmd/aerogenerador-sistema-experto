@@ -20,6 +20,22 @@ MUESTRA = """\
 """
 
 
+def anio_sintetico(anio, horas=range(24), cada_n_dias=None, v=3.0):
+    """Readings for every real day of `anio` at the given UTC hours; an hour listed in
+    `cada_n_dias` only appears every n-th day."""
+    import datetime
+    cada_n_dias = cada_n_dias or {}
+    inicio = datetime.date(anio, 1, 1)
+    dias = (datetime.date(anio + 1, 1, 1) - inicio).days
+    lecturas = []
+    for d in range(dias):
+        f = inicio + datetime.timedelta(days=d)
+        for h in horas:
+            if d % cada_n_dias.get(h, 1) == 0:
+                lecturas.append(((f.year, f.month, f.day, h), v))
+    return lecturas
+
+
 class TestParseo(unittest.TestCase):
     def test_lee_viento_y_omite_faltantes(self):
         r = N.parsear_isd_lite(MUESTRA)
@@ -35,14 +51,28 @@ class TestCobertura(unittest.TestCase):
         lecturas = N.parsear_isd_lite(MUESTRA)
         self.assertEqual(N.cobertura(lecturas), (4, 4))
 
-    def test_filtro_exige_mitad_de_horas_y_20_horas_distintas(self):
-        # Full year hourly -> passes; only 5 distinct hours (synoptic, daytime) -> fails.
-        completo = [((2023, 1, 1 + d % 28, h), 3.0) for d in range(365) for h in range(24)]
-        self.assertTrue(N.pasa_filtro(completo, 2023))
-        sinoptico = [((2023, 1, 1 + d % 28, h), 3.0) for d in range(365) for h in (12, 15, 18, 21, 0)]
-        self.assertFalse(N.pasa_filtro(sinoptico, 2023))
-        escaso = completo[: 8760 // 3]
-        self.assertFalse(N.pasa_filtro(escaso, 2023))
+    def test_filtro_anio_completo_pasa(self):
+        self.assertTrue(N.pasa_filtro(anio_sintetico(2023), 2023))
+
+    def test_filtro_rechaza_pocas_lecturas_y_horas_ausentes(self):
+        # only 5 hours of the day (daytime synoptic) -> other hours never covered
+        self.assertFalse(N.pasa_filtro(anio_sintetico(2023, horas=(0, 12, 15, 18, 21)), 2023))
+        self.assertFalse(N.pasa_filtro(anio_sintetico(2023)[: 8760 // 3], 2023))
+
+    def test_filtro_exige_cada_hora_del_dia_en_15_por_ciento_de_los_dias(self):
+        # All 24 hours appear during the year, but the night hours (05-10 UTC) only on some days:
+        # the old ">= 20 distinct hours" rule accepted this; the mean would be biased to daytime.
+        noche = range(5, 11)
+        pocas = anio_sintetico(2023, cada_n_dias={h: 10 for h in noche})    # ~10 % of days
+        bastantes = anio_sintetico(2023, cada_n_dias={h: 5 for h in noche})  # ~20 % of days
+        self.assertFalse(N.pasa_filtro(pocas, 2023))
+        self.assertTrue(N.pasa_filtro(bastantes, 2023))
+
+    def test_cobertura_por_hora(self):
+        cob = N.cobertura_por_hora(anio_sintetico(2023, cada_n_dias={3: 5}), 2023)
+        self.assertEqual(set(cob), set(range(24)))
+        self.assertAlmostEqual(cob[0], 1.0)
+        self.assertAlmostEqual(cob[3], 73 / 365)   # days 0, 5, ..., 360
 
 
 class TestDescargaConCache(unittest.TestCase):
