@@ -31,7 +31,7 @@ Test runner: `cd analisis && python -m unittest` (stdlib unittest; Node.js for J
 | T2 | S5 | inline | done | (this commit) |
 | T3 | S6, S7 | inline | done | (refactor commit) |
 | T4 | S8 | inline | done | (generator commit) |
-| T5 | S9 | inline | pending | |
+| T5 | S9 | inline | done | (ci commit) |
 | T6 | S10, S7 docs | inline | pending | |
 
 Route evidence: single writer, sequential units sharing the same files (imports, docs), so no
