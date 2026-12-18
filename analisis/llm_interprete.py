@@ -53,6 +53,39 @@ una altura explicita, esa manda. Si no puedes determinar la altitud y no la dan,
 No expliques nada. Devuelve solo el JSON."""
 
 
+# ---- Validation of the LLM output: the model is never trusted blindly ----
+# Plausible physical ranges; anything outside is treated as "not given" (None).
+RANGOS = {"viento": (0.0, 40.0), "temp": (-60.0, 60.0), "altura": (-500.0, 9000.0)}
+INTENCIONES = ("disenar", "energia")
+MAX_LUGAR = 100
+
+
+def _numero(valor, lo: float, hi: float):
+    """float within [lo, hi], or None (bools, non-numeric text and out-of-range values)."""
+    if isinstance(valor, bool):
+        return None
+    try:
+        x = float(valor)
+    except (TypeError, ValueError):
+        return None
+    return x if lo <= x <= hi else None
+
+
+def normalizar_parametros(d) -> dict:
+    """Return exactly the keys the engine expects, with validated types and ranges.
+    Raises ValueError if the model did not return a JSON object."""
+    if not isinstance(d, dict):
+        raise ValueError("el modelo no devolvio un objeto JSON")
+    intencion = d.get("intencion")
+    lugar = d.get("lugar")
+    lugar = lugar.strip()[:MAX_LUGAR] if isinstance(lugar, str) and lugar.strip() else None
+    out = {"intencion": intencion if intencion in INTENCIONES else "disenar"}
+    for clave, (lo, hi) in RANGOS.items():
+        out[clave] = _numero(d.get(clave), lo, hi)
+    out["lugar"] = lugar
+    return out
+
+
 def _extraer_json(texto: str) -> dict:
     """Extrae el primer objeto JSON del texto que devuelve el modelo."""
     m = re.search(r"\{.*\}", texto, re.DOTALL)
@@ -121,15 +154,15 @@ def interpretar_con_llm(texto: str):
     ok = os.environ.get("OPENAI_API_KEY")
     try:
         if ollama_modelo:
-            d = interpretar_ollama(texto, ollama_modelo, ollama_host)
+            d = normalizar_parametros(interpretar_ollama(texto, ollama_modelo, ollama_host))
             d["_fuente"] = f"Ollama local ({ollama_modelo})"
             return d
         if ak:
-            d = interpretar_anthropic(texto, ak)
+            d = normalizar_parametros(interpretar_anthropic(texto, ak))
             d["_fuente"] = "LLM Anthropic"
             return d
         if ok:
-            d = interpretar_openai(texto, ok)
+            d = normalizar_parametros(interpretar_openai(texto, ok))
             d["_fuente"] = "LLM OpenAI"
             return d
     except (urllib.error.URLError, KeyError, ValueError, json.JSONDecodeError, TimeoutError) as e:

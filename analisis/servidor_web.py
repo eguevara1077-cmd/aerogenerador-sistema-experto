@@ -28,6 +28,12 @@ Endpoints:
                              503 si no hay LLM o la llamada falla (el navegador
                              entonces usa su analizador local).
 Todo lo demas se sirve como archivo estatico desde web/.
+
+Proteccion del API (cada llamada al LLM cuesta dinero con la clave del usuario):
+  - Host debe ser localhost/127.0.0.1 (evita DNS rebinding)          -> 403
+  - Origin, si viene, debe ser este mismo servidor (evita CSRF)        -> 403
+  - POST exige Content-Type: application/json (fuerza preflight CORS) -> 415
+  - Cuerpo limitado a MAX_CUERPO bytes                                -> 413
 """
 import json
 import os
@@ -38,6 +44,9 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(BASE, "web")
 sys.path.insert(0, BASE)
 import llm_interprete  # noqa: E402  (se importa tras ajustar sys.path)
+
+MAX_CUERPO = 8 * 1024  # bytes; una pregunta en lenguaje natural cabe de sobra
+HOSTS_LOCALES = ("localhost", "127.0.0.1")
 
 
 def _fuente_configurada():
@@ -64,8 +73,21 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(cuerpo)
 
+    def _origen_permitido(self) -> bool:
+        """True only for requests addressed to this local server by a local page."""
+        host = (self.headers.get("host") or "").rsplit(":", 1)[0].strip("[]").lower()
+        if host not in HOSTS_LOCALES:
+            return False
+        origen = self.headers.get("origin")
+        if origen is None:
+            return True  # same-origin GET, curl, tests
+        puerto = self.server.server_address[1]
+        return origen.lower() in {f"http://{h}:{puerto}" for h in HOSTS_LOCALES}
+
     def do_GET(self):
         if self.path.split("?")[0] == "/api/estado":
+            if not self._origen_permitido():
+                return self._json(403, {"error": "origen no permitido"})
             fuente = _fuente_configurada()
             return self._json(200, {"disponible": bool(fuente), "fuente": fuente})
         return super().do_GET()
@@ -73,14 +95,25 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         if self.path.split("?")[0] != "/api/interpretar":
             return self._json(404, {"error": "ruta no encontrada"})
+        if not self._origen_permitido():
+            return self._json(403, {"error": "origen no permitido"})
+        tipo = (self.headers.get("content-type") or "").split(";")[0].strip().lower()
+        if tipo != "application/json":
+            return self._json(415, {"error": "se requiere Content-Type: application/json"})
         try:
             n = int(self.headers.get("content-length", 0) or 0)
-            datos = json.loads(self.rfile.read(n).decode("utf-8")) if n else {}
-            texto = (datos.get("texto") or "").strip()
-        except (ValueError, json.JSONDecodeError):
+        except ValueError:
+            return self._json(400, {"error": "content-length invalido"})
+        if n > MAX_CUERPO:
+            return self._json(413, {"error": f"cuerpo mayor a {MAX_CUERPO} bytes"})
+        try:
+            datos = json.loads(self.rfile.read(n).decode("utf-8")) if n > 0 else {}
+        except (ValueError, UnicodeDecodeError):
             return self._json(400, {"error": "cuerpo JSON invalido"})
-        if not texto:
+        texto = datos.get("texto") if isinstance(datos, dict) else None
+        if not isinstance(texto, str) or not texto.strip():
             return self._json(400, {"error": "falta 'texto'"})
+        texto = texto.strip()
         d = llm_interprete.interpretar_con_llm(texto)
         if d is None:
             return self._json(503, {"error": "sin LLM configurado o fallo la llamada"})
