@@ -101,7 +101,10 @@ def fuente_era5(lat, lon, hub_m, anio_ini, anio_fin):
     a = shear_alpha(v10, v100, 10, 100)
     return {"fuente": f"ERA5 {anio_ini}-{anio_fin}", "v10": v10, "v_alta": v100, "h_alta": 100,
             "alpha": a, "viento_hub": extrapolar(v10, 10, hub_m, a),
-            "temp": fsum(t) / len(t), "n": len(w10)}
+            "temp": fsum(t) / len(t), "n": len(w10),
+            # hourly series and yearly means at 10 m: Weibull shape and interannual variability
+            "serie_10m": w10,
+            "medias_anuales_10m": [fsum(p[0]) / len(p[0]) for p in partes if p[0]]}
 
 
 def fuente_power(lat, lon, hub_m):

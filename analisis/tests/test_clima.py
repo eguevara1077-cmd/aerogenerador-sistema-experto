@@ -51,6 +51,8 @@ class TestEra5PorAnio(unittest.TestCase):
         self.assertAlmostEqual(r["temp"], 12.0)
         self.assertEqual(r["n"], 72)                 # 3 years x 24 canned hours
         self.assertEqual(r["fuente"], "ERA5 2023-2025")
+        self.assertEqual(len(r["serie_10m"]), 72)
+        self.assertEqual(r["medias_anuales_10m"], [2.0, 4.0, 6.0])  # in year order
 
     def test_un_anio_sin_datos_no_rompe(self):
         # A year with all-null samples is skipped; the others still count.

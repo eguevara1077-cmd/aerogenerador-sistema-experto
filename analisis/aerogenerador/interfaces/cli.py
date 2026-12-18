@@ -215,6 +215,8 @@ COMANDOS = {
     "clima": (cmd_clima, "sitio por coordenadas: ERA5 + NASA POWER (internet)"),
     "gwa": (cmd_gwa, "Global Wind Atlas 250 m por punto (internet + rasterio)"),
     "validar-miraval": (_diferido(".herramientas.validar_miraval"), "reanálisis vs medición real de Miraval (internet)"),
+    "validar-estaciones": (_diferido(".herramientas.validar_estaciones"),
+                           "valida contra viento medido en 5 estaciones NOAA (internet)"),
     "traza": (_diferido(".herramientas.traza_experto"), "traza regla por regla del sistema experto"),
     "generar-datos-js": (_diferido(".herramientas.generar_datos_js"), "regenera web/datos.js desde datos/*.csv"),
 }

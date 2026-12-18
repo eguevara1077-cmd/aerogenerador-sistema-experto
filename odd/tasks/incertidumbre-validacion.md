@@ -31,7 +31,7 @@ Test runner: `cd analisis && python -m unittest` (stdlib; network-free tests wit
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1 | inline | done | (adapter commit) |
-| T2 | S2-S4, S6 (validation) | inline | pending | |
+| T2 | S2-S4, S6 (validation) | inline | done | (validation commit) |
 | T3 | S5 | inline | pending | |
 | T4 | S5, S6 (user outputs) | inline | pending | |
 | T5 | S7 | inline | pending | |
@@ -46,3 +46,8 @@ so no parallel-writer reason; all inline.
 - L3: NOAA ISD moved from ncei.noaa.gov/pub (301) to the public S3 bucket noaa-isd-pds.
   40 Ecuador stations active 2015-2024; only 5 pass S1 coverage (others are 3-hourly or
   daytime-only, which biases means).
+- L4: Validation result (5 stations, 2022-2024), median [min, max]: measured/ERA5 1.59 [1.24, 1.95];
+  measured/NASA POWER 0.81 [0.71, 1.65] (no consistent sign); measured k 1.61 [1.35, 2.31]
+  (sierra 1.35-1.61, coast 2.19-2.31); ERA5 k 1.96 [1.46, 2.60]; interannual CV 5 % [1, 10];
+  energy error of mean-only shortcuts: k=2 -21.5 % [-52, +15], thesis k -1.8 % [-22, +33],
+  measured k -3.2 % [-8, +2], ERA5 k -16 % [-21, +17]. Evidence: datos/validacion_estaciones.csv.
