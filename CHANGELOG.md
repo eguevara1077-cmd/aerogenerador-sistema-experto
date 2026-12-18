@@ -10,6 +10,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
   faltaba la noche (horas calmadas) en el 66-80 % de los días: su media salía inflada un 13,5 % y
   un 10,2 %. Ahora cada hora del día debe aparecer al menos el 15 % de los días de un año, y la
   media, el k y la energía de referencia se equilibran por hora. ERA5 se compara en los mismos años.
+- Una estación con un solo año útil (Cuenca) entraba en la calibración con variabilidad interanual 0
+  en vez de desconocida: ahora queda vacía y no cuenta en la mediana (4,8 % en lugar de 4,1 %).
 
 ### Cambiado
 - Recalibración con los datos equilibrados: factor de ERA5 sierra 1,63 (antes 1,75) y costa 1,37;

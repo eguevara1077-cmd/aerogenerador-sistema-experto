@@ -110,10 +110,13 @@ def validar_estacion(estacion: dict, por_anio: dict[int, list], era5: dict, powe
         "usaf": estacion["usaf"], "nombre": estacion["nombre"], "region": estacion["region"],
         "elev_m": estacion["elev_m"], "anios": formato_anios(por_anio), "n_lecturas": len(vs),
         "v_medido": v_medido, "sesgo_muestreo_pct": est["sesgo_pct"], "k_medido": k_medido,
-        "cv_interanual": statistics.pstdev(medias) / v_medido if len(medias) > 1 else 0.0,
+        # unknown with a single year (None -> empty in the CSV), never a measured 0
+        "cv_interanual": statistics.pstdev(medias) / v_medido if len(medias) > 1 else None,
         "v_era5": era5["v10"], "factor_era5": v_medido / era5["v10"], "k_era5": k_era5,
         "v_power": power["v10"], "factor_power": v_medido / power["v10"],
         **{f"err_{m}_pct": errores[m] for m in METODOS},
+        # hour-balanced series for the cross-validation (not written to the CSV)
+        "_serie": (vs, pesos),
     }
 
 
@@ -122,6 +125,8 @@ def era5_de_anios(lat: float, lon: float, anios: list[int]) -> dict:
     serie = []
     for anio in sorted(anios):
         serie += clima_sitio.fuente_era5(lat, lon, 10.0, anio, anio)["serie_10m"]
+    if not serie:
+        raise ValueError(f"ERA5 sin datos para los anios {sorted(anios)}")
     return {"v10": fsum(serie) / len(serie), "serie_10m": serie}
 
 
@@ -147,7 +152,7 @@ def estaciones_faltantes(filas: list[dict], esperadas: list[str]) -> list[str]:
     return [u for u in esperadas if u not in obtenidas]
 
 
-def verificacion_cruzada(filas: list[dict], series: dict[str, list[float]],
+def verificacion_cruzada(filas: list[dict], series: dict[str, tuple],
                          turbinas=TURBINAS) -> list[dict]:
     """Leave-one-out check of the uncertainty model: calibrate with the other stations, predict
     each station's energy from its ERA5 wind (regional factor and k) and compare with the
@@ -163,9 +168,7 @@ def verificacion_cruzada(filas: list[dict], series: dict[str, list[float]],
             continue  # no other station in its region: cannot be predicted
         corr = incertidumbre.correccion_era5(altura, cal)
         k, sigma_k = incertidumbre.k_regional(altura, cal)
-        serie = series[f["usaf"]]
-        # (velocities, hour-balancing weights) or, for already balanced data, a plain list
-        vs, pesos = serie if isinstance(serie, tuple) else (serie, None)
+        vs, pesos = series[f["usaf"]]   # (velocities, hour-balancing weights or None)
         for tipo in turbinas:
             verdad = energia_real(vs, tipo, pesos)
             r = incertidumbre.rango_energia(energia_weibull(tipo), float(f["v_era5"]) * corr["factor"], k,
@@ -179,8 +182,11 @@ def resumir(filas: list[dict], campos=("factor_era5", "factor_power", "k_medido"
                                        "cv_interanual", "err_k2_pct", "err_ktesis_pct",
                                        "err_kmedido_pct", "err_kera5_pct")) -> dict:
     """Median, min and max of each field over the stations."""
-    return {c: {"mediana": statistics.median(f[c] for f in filas),
-                "min": min(f[c] for f in filas), "max": max(f[c] for f in filas)} for c in campos}
+    resumen = {}
+    for c in campos:
+        valores = [f[c] for f in filas if f[c] is not None]   # e.g. CV unknown with one year
+        resumen[c] = {"mediana": statistics.median(valores), "min": min(valores), "max": max(valores)}
+    return resumen
 
 
 def escribir_csv(filas: list[dict], destino=None):
@@ -224,8 +230,7 @@ def main(argv=None):
             continue
         fila = validar_estacion(e, por_anio, era5, power)
         filas.append(fila)
-        est = estadisticas_equilibradas([x for anio in utiles for x in por_anio[anio]])
-        series[e["usaf"]] = (est["velocidades"], est["pesos"])
+        series[e["usaf"]] = fila["_serie"]   # the same balanced series as the evidence row
     if not filas:
         print("No se pudo validar ninguna estacion (revisa internet).")
         return 2
@@ -236,8 +241,9 @@ def main(argv=None):
     for f in filas:
         print(f"{f['nombre'][:33]:<34}{f['region']:<7}{f['v_medido']:6.2f}{f['k_medido']:6.2f}"
               f"{f['v_era5']:7.2f}{f['factor_era5']:7.2f}{f['k_era5']:7.2f}{f['v_power']:7.2f}"
-              f"{f['factor_power']:6.2f}{f['cv_interanual'] * 100:6.1f}%"
-              f"{f['err_k2_pct']:+19.1f}%{f['err_ktesis_pct']:+7.1f}%{f['err_kmedido_pct']:+7.1f}%"
+              f"{f['factor_power']:6.2f}"
+              + (f"{f['cv_interanual'] * 100:6.1f}%" if f["cv_interanual"] is not None else "     — ")
+              + f"{f['err_k2_pct']:+19.1f}%{f['err_ktesis_pct']:+7.1f}%{f['err_kmedido_pct']:+7.1f}%"
               f"{f['err_kera5_pct']:+7.1f}%")
     r = resumir(filas)
     print()

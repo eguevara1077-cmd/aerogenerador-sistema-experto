@@ -81,7 +81,9 @@ def calibrar(filas: list[dict]) -> Calibracion:
         n_region={r: len(v) for r, v in ln_f.items()},
         sigma_ln_factor=sigma_ln, k={r: statistics.median(v) for r, v in ks.items()},
         sigma_k=sigma_k, grados_libertad=gl,
-        cv_interanual=statistics.median(float(f["cv_interanual"]) for f in filas),
+        # single-year stations have an unknown CV (empty in the CSV): left out of the median
+        cv_interanual=statistics.median(float(f["cv_interanual"]) for f in filas
+                                        if f["cv_interanual"] not in ("", None)),
         n_estaciones=len(filas))
 
 

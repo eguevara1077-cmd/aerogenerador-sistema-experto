@@ -53,7 +53,7 @@ async function js(expr) {
 async function esperar(expr, ms = 15000) {
   const fin = Date.now() + ms;
   while (Date.now() < fin) { if (await js(expr)) return true; await dormir(200); }
-  return false;
+  throw new Error(`tiempo agotado (${ms} ms) esperando: ${expr}`);  // a clear timeout, not a later mismatch
 }
 async function captura(nombre) {
   if (!CAPTURAS) return;
@@ -134,13 +134,16 @@ try {
 
   // Assistant (local analyzer, no LLM): regional k and range; chat HTML escaped
   await js("mostrar('asistente'); true");
+  // wait for a NEW bot reply (two more bubbles: question + answer) that is no longer "pensando"
+  let previas = await js("chatLog.children.length");
   await js(`chatInput.value='Cuanta energia en Otavalo con 5 m/s'; enviarChat(); true`);
-  await esperar("!chatLog.lastElementChild.textContent.includes('pensando')", 20000);
+  await esperar(`chatLog.children.length >= ${previas + 2} && !chatLog.lastElementChild.textContent.includes('pensando')`, 20000);
   const resp = await js("chatLog.lastElementChild.textContent");
   comprobar("Chat: energia con k regional y rango P90-P10",
     /kWh\/año/.test(resp) && resp.includes(`k = ${kSierra.replace(".", ",")}`) && /P90/.test(resp), resp.slice(0, 260));
+  previas = await js("chatLog.children.length");
   await js(`chatInput.value='<img src=x onerror="window.__xss2=1"> viento 6 m/s'; enviarChat(); true`);
-  await esperar("!chatLog.lastElementChild.textContent.includes('pensando')", 20000);
+  await esperar(`chatLog.children.length >= ${previas + 2} && !chatLog.lastElementChild.textContent.includes('pensando')`, 20000);
   const x2 = await js("({ejecutado: !!window.__xss2, img: document.querySelectorAll('#chatLog img').length})");
   comprobar("Chat con HTML se muestra como texto", !x2.ejecutado && x2.img === 0, x2);
   await captura("3_asistente");

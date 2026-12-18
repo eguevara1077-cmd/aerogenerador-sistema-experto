@@ -51,7 +51,8 @@ class TestSesgoDiurno(unittest.TestCase):
         lecturas = self.lecturas_sesgadas()
         r = V.estadisticas_equilibradas(lecturas)
         self.assertAlmostEqual(r["media"], 3.0)
-        self.assertGreater(r["media_simple"], 4.0)          # 2/3 weight on 5, ~1/6 on 1
+        # per day: 12 day readings (5 m/s) vs 2.4 night readings (1 m/s) -> ~5/6 vs ~1/6
+        self.assertAlmostEqual(r["media_simple"], (12 * 5.0 + 2.4 * 1.0) / 14.4, places=1)
         self.assertAlmostEqual(r["sesgo_pct"], (r["media_simple"] / 3.0 - 1) * 100)
 
     def test_pesos_por_hora_igualan_cada_hora(self):
@@ -129,6 +130,50 @@ class TestResumenYCsv(unittest.TestCase):
         self.assertEqual(filas[0]["factor_era5"], "2.0000")
 
 
+class TestUnSoloAnio(unittest.TestCase):
+    def test_un_solo_anio_no_inventa_variabilidad_interanual(self):
+        # With one usable year the interannual CV is unknown, not 0: it must not pull the
+        # calibration median down (it narrows the range of measured series).
+        vs = serie_weibull(4.0, 2.0)
+        fila = V.validar_estacion(ESTACION, {2022: con_horas(vs, 2022)}, {"v10": 2.0, "serie_10m": vs}, {"v10": 3.0})
+        self.assertIsNone(fila["cv_interanual"])
+        with tempfile.TemporaryDirectory() as tmp:
+            destino = Path(tmp) / "e.csv"
+            V.escribir_csv([fila], destino)
+            self.assertEqual(list(csv.DictReader(open(destino, encoding="utf-8")))[0]["cv_interanual"], "")
+
+    def test_la_fila_lleva_la_serie_equilibrada_para_la_verificacion(self):
+        vs = serie_weibull(4.0, 2.0)
+        lecturas = con_horas(vs, 2022)
+        fila = V.validar_estacion(ESTACION, {2022: lecturas}, {"v10": 2.0, "serie_10m": vs}, {"v10": 3.0})
+        velocidades, pesos = fila["_serie"]
+        self.assertEqual(velocidades, [v for _, v in lecturas])
+        self.assertEqual(pesos, V.pesos_por_hora(lecturas))
+
+
+class TestEra5DeAnios(unittest.TestCase):
+    def test_anios_no_contiguos_y_media_de_todas_las_horas(self):
+        from unittest import mock
+        from aerogenerador.datos import clima_sitio
+        pedidos = []
+
+        def fuente(lat, lon, hub, ini, fin):
+            pedidos.append((ini, fin))
+            return {"serie_10m": [2.0] * 10 if ini == 2022 else [4.0] * 30}
+        with mock.patch.object(clima_sitio, "fuente_era5", side_effect=fuente):
+            r = V.era5_de_anios(-1.0, -78.0, [2024, 2022])
+        self.assertEqual(pedidos, [(2022, 2022), (2024, 2024)])
+        self.assertAlmostEqual(r["v10"], (10 * 2.0 + 30 * 4.0) / 40)
+        self.assertEqual(len(r["serie_10m"]), 40)
+
+    def test_sin_datos_es_error_claro(self):
+        from unittest import mock
+        from aerogenerador.datos import clima_sitio
+        with mock.patch.object(clima_sitio, "fuente_era5", return_value={"serie_10m": []}):
+            with self.assertRaisesRegex(ValueError, "ERA5"):
+                V.era5_de_anios(-1.0, -78.0, [2022])
+
+
 class TestVerificacionCruzada(unittest.TestCase):
     def test_sitio_coherente_con_los_demas_cae_en_el_rango(self):
         # Three highland stations whose measured/ERA5 factor and k are consistent: each one,
@@ -137,7 +182,7 @@ class TestVerificacionCruzada(unittest.TestCase):
         for i, (factor, k) in enumerate(((1.70, 1.5), (1.75, 1.45), (1.80, 1.55))):
             usaf = f"00000{i}"
             vs = serie_weibull(5.0, k)
-            series[usaf] = vs
+            series[usaf] = (vs, None)
             filas.append({"usaf": usaf, "nombre": f"E{i}", "region": "sierra", "elev_m": 2500.0,
                           "factor_era5": factor, "k_medido": k, "cv_interanual": 0.05,
                           "v_era5": 5.0 / factor})
@@ -155,7 +200,7 @@ class TestVerificacionCruzada(unittest.TestCase):
                   "k_medido": 1.5, "cv_interanual": 0.05, "v_era5": 2.0},
                  {"usaf": "2", "nombre": "B", "region": "costa", "elev_m": 10.0, "factor_era5": 1.4,
                   "k_medido": 2.2, "cv_interanual": 0.05, "v_era5": 2.0}]
-        self.assertEqual(V.verificacion_cruzada(filas, {"1": vs, "2": vs}), [])
+        self.assertEqual(V.verificacion_cruzada(filas, {"1": (vs, None), "2": (vs, None)}), [])
 
 
 class TestEscrituraSegura(unittest.TestCase):
@@ -203,7 +248,7 @@ class TestMainDePuntaAPunta(unittest.TestCase):
         {"usaf": "000003", "wban": "99999", "nombre": "Costa C", "region": "costa", "lat": -2.2, "lon": -79.9, "elev_m": 6.0},
     ]
 
-    def _ejecutar(self, argv, falla=()):
+    def _ejecutar(self, argv, falla=(), solo_2022=()):
         import contextlib
         import io
         from unittest import mock
@@ -213,7 +258,10 @@ class TestMainDePuntaAPunta(unittest.TestCase):
             if usaf in falla:
                 raise TimeoutError("NOAA no responde")
             vs = serie_weibull(4.0, 1.6)  # 8760 hourly values: passes the coverage filter
-            return [((anio, 1 + i // 744, 1 + (i // 24) % 28, i % 24), v) for i, v in enumerate(vs)]
+            lecturas = con_horas(vs, anio)
+            if usaf in solo_2022 and anio != 2022:
+                lecturas = [l for l in lecturas if l[0][3] >= 12]   # nights missing every day
+            return lecturas
 
         era5 = {"v10": 2.3, "serie_10m": serie_weibull(2.3, 1.9)}
         with tempfile.TemporaryDirectory() as tmp:
@@ -244,6 +292,14 @@ class TestMainDePuntaAPunta(unittest.TestCase):
     def test_sin_csv_completa_no_escribe_y_termina_en_0(self):
         codigo, escrito, _ = self._ejecutar(["--sin-csv"])
         self.assertEqual((codigo, escrito), (0, False))
+
+    def test_estacion_con_un_solo_anio_util(self):
+        # Station 000002 only has night readings in 2022 (other years fail the per-hour filter):
+        # it is kept with one year and an unknown interannual CV, and the table still prints.
+        codigo, escrito, salida = self._ejecutar([], solo_2022=("000002",))
+        self.assertEqual((codigo, escrito), (0, True))
+        self.assertIn("se descartan [2023, 2024]", salida)
+        self.assertIn("     — ", salida)
 
     def test_una_sola_estacion_validada_no_rompe(self):
         # With only one station left there is nobody to cross-validate against: the run must

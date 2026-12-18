@@ -39,6 +39,10 @@ class TestCalibracion(unittest.TestCase):
         self.assertAlmostEqual(c.k["costa"], 2.25)
         self.assertAlmostEqual(c.cv_interanual, 0.05)
 
+    def test_cv_desconocido_no_cuenta_en_la_mediana(self):
+        filas = FILAS[:4] + [fila(1.5, "costa", 2.3, "")]   # single-year station: CV unknown
+        self.assertAlmostEqual(I.calibrar(filas).cv_interanual, statistics.median([0.02, 0.08, 0.05, 0.04]))
+
     def test_calibracion_real_desde_la_evidencia(self):
         c = I.calibracion()
         self.assertEqual(c.n_estaciones, 5)
