@@ -65,6 +65,53 @@ class TestEra5PorAnio(unittest.TestCase):
         self.assertEqual(r["n"], 48)
         self.assertAlmostEqual(r["v10"], 3.0)
 
+    def test_cada_consulta_usa_el_timeout_de_era5(self):
+        recibidos = []
+
+        def get(url, timeout=40):
+            recibidos.append(timeout)
+            return _respuesta_era5(0, 1.0, 2.0, 10.0)
+        with mock.patch.object(C, "_get", side_effect=get):
+            C.fuente_era5(0.0, 0.0, 30.0, 2023, 2025)
+        self.assertEqual(recibidos, [C.ERA5_TIMEOUT] * 3)
+
+    def test_consultas_simultaneas_y_acotadas(self):
+        # Requests overlap (concurrency) but never more than ERA5_MAX_PARALELO at once,
+        # so a long range does not flood Open-Meteo (HTTP 429).
+        import time
+        activos, maximo, lock = [0], [0], threading.Lock()
+
+        def get(url, timeout=40):
+            with lock:
+                activos[0] += 1
+                maximo[0] = max(maximo[0], activos[0])
+            time.sleep(0.05)
+            with lock:
+                activos[0] -= 1
+            return _respuesta_era5(0, 1.0, 2.0, 10.0)
+        with mock.patch.object(C, "_get", side_effect=get):
+            C.fuente_era5(0.0, 0.0, 30.0, 2000, 2011)  # 12 years
+        self.assertGreater(maximo[0], 1)
+        self.assertLessEqual(maximo[0], C.ERA5_MAX_PARALELO)
+
+    def test_un_anio_que_falla_corta_sin_esperar_a_los_demas(self):
+        import time
+
+        def get(url, timeout=40):
+            if "start_date=2023" in url:
+                raise TimeoutError("ERA5 2023 no responde")
+            time.sleep(1.5)  # the other years are slow
+            return _respuesta_era5(0, 1.0, 2.0, 10.0)
+        inicio = time.monotonic()
+        with mock.patch.object(C, "_get", side_effect=get):
+            with self.assertRaises(TimeoutError):
+                C.fuente_era5(0.0, 0.0, 30.0, 2023, 2025)
+        self.assertLess(time.monotonic() - inicio, 1.0)
+
+    def test_rango_invertido_es_error_claro(self):
+        with self.assertRaisesRegex(ValueError, "ERA5"):
+            C.fuente_era5(0.0, 0.0, 30.0, 2025, 2023)
+
     def test_sin_ningun_dato_es_error(self):
         vacio = {"hourly": {"wind_speed_10m": [], "wind_speed_100m": [], "temperature_2m": []}}
         with mock.patch.object(C, "_get", return_value=vacio):

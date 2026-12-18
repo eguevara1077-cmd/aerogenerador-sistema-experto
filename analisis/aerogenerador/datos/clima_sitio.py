@@ -25,7 +25,7 @@ import datetime
 import json
 import math
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from math import fsum
 
 ELEV_URL = "https://api.open-meteo.com/v1/elevation?latitude=%s&longitude=%s"
@@ -61,6 +61,7 @@ def elevacion(lat, lon):
 
 
 ERA5_TIMEOUT = 90  # seconds per one-year request (a cold one answers in ~11 s)
+ERA5_MAX_PARALELO = 4  # simultaneous one-year requests at most
 
 
 def _era5_anio(lat, lon, anio):
@@ -74,9 +75,22 @@ def _era5_anio(lat, lon, anio):
 def fuente_era5(lat, lon, hub_m, anio_ini, anio_fin):
     # Open-Meteo takes 3-5 minutes to answer a cold multi-year request for a new point,
     # but ~11 s for a single year: ask one year per request, concurrently, and join them.
-    anios = range(anio_ini, anio_fin + 1)
-    with ThreadPoolExecutor(max_workers=len(anios)) as pool:
-        partes = list(pool.map(lambda a: _era5_anio(lat, lon, a), anios))
+    if anio_fin < anio_ini:
+        raise ValueError(f"ERA5: rango de anios invalido ({anio_ini}-{anio_fin})")
+    anios = list(range(anio_ini, anio_fin + 1))
+    # Bounded fan-out (no flood of simultaneous requests -> HTTP 429), and fail fast: the
+    # first year that fails raises at once instead of waiting for the slow siblings.
+    pool = ThreadPoolExecutor(max_workers=min(len(anios), ERA5_MAX_PARALELO))
+    try:
+        futuros = {pool.submit(_era5_anio, lat, lon, a): a for a in anios}
+        por_anio = {}
+        for f in as_completed(futuros):
+            por_anio[futuros[f]] = f.result()
+    except BaseException:
+        pool.shutdown(wait=False, cancel_futures=True)
+        raise
+    pool.shutdown(wait=True)
+    partes = [por_anio[a] for a in anios]
     w10 = [x for p in partes for x in p[0]]
     w100 = [x for p in partes for x in p[1]]
     t = [x for p in partes for x in p[2]]
