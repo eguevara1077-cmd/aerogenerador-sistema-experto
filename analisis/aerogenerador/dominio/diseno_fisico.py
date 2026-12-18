@@ -104,6 +104,28 @@ def disenar_por_rotor(v_media: float, tempe_c: float, altura_m: float,
     return r
 
 
+def funcion_energia(ag: dict, rho: float, perdidas: float = 0.0):
+    """energia(v_media, k) -> annual kWh of a catalog turbine at air density rho: its real
+    power curve when there is one, otherwise the Cp model with its rotor, rating and cut-in.
+    Used to propagate wind and Weibull-shape uncertainty (dominio/incertidumbre.py)."""
+    nominal = float(ag["SALIDA"])
+    archivo = cp.CURVA_DE.get(ag["TIPO"])
+    if archivo:
+        curva = cp.cargar_curva(archivo)
+
+        def energia(v, k):
+            _, c = weibull_desde_media(v, k)
+            return aep_por_curva(curva, k, c, rho, nominal, perdidas)["aep_kwh"]
+    else:
+        area = pi * (float(ag.get("ROTOR", 0) or 0) / 2.0) ** 2
+        cut_in = float(ag.get("CUT_IN_MS", 3.0) or 3.0)
+
+        def energia(v, k):
+            _, c = weibull_desde_media(v, k)
+            return aep_por_cp(area, k, c, rho, nominal, cut_in=cut_in, perdidas=perdidas)["aep_kwh"]
+    return energia
+
+
 def seleccionar_por_potencia(p_objetivo_kw: float) -> dict | None:
     """Elige del catálogo la máquina cuya potencia nominal (SALIDA) es la más cercana a
     la potencia objetivo. A igual distancia prefiere la de mayor rotor."""

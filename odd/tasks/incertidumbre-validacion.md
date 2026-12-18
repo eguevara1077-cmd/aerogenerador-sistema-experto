@@ -42,7 +42,7 @@ Test runner: `cd analisis && python -m unittest` (stdlib; network-free tests wit
 | T1 | S1 | inline | done | (adapter commit) |
 | T2 | S2-S4, S6 (validation) | inline | done | (validation commit) |
 | T3 | S5 (domain model + calibration) | inline | done | (model commit) |
-| T4 | S6 CLI clima | inline | pending | |
+| T4 | S6 CLI clima | inline | done | (clima commit) |
 | T4b | S6 web + parity | inline | pending | |
 | T5 | S7 | inline | pending | |
 
