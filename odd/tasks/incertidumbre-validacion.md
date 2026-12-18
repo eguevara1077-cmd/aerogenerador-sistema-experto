@@ -44,7 +44,7 @@ Test runner: `cd analisis && python -m unittest` (stdlib; network-free tests wit
 | T3 | S5 (domain model + calibration) | inline | done | (model commit) |
 | T4 | S6 CLI clima | inline | done | (clima commit) |
 | T4b | S6 web + parity | inline | done | (web commit) |
-| T5 | S7 | inline | pending | |
+| T5 | S7 | inline | done | (docs commit) |
 
 Route evidence: sequential units that depend on each other (T2 needs T1, T3 calibrates from T2),
 so no parallel-writer reason; all inline.
@@ -74,3 +74,4 @@ so no parallel-writer reason; all inline.
   (Otavalo 5 m/s, Bergey 10: Python 12,383 kWh [6,986-19,491], web 12,388 [6,980-19,512]).
   Utility-scale path (Villonaco) keeps k = 2: validated against real production (59 GWh), while
   the regional k comes from low-wind airport stations (documented limit).
+- L8: Closed. 133 tests green on Python 3.11 and 3.12; browser check 18/18. Push/PR/merge: user.

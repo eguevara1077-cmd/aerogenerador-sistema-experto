@@ -32,7 +32,10 @@ VB6 + DAO dependen de componentes retirados). Este repositorio es un **proyecto 
   por **densidad del aire según altitud**. Hallazgo clave: el método original de la tesis
   (potencia nominal × horas útiles) **sobreestima la energía entre 3× y 7×** según la turbina
   (datos reales de Miraval; detalle en `analisis/ANALISIS.md`).
-- **Validación honesta** contra medición real y contra reanálisis (ERA5, NASA POWER).
+- **Validación honesta** contra medición real: Miraval y **5 estaciones medidas de NOAA** (2022-2024).
+  ERA5 subestima siempre el viento (×1,38 costa, ×1,75 sierra) y suponer k = 2 fallaba hasta un 52 %
+  en la sierra; el motor corrige ambos y da la energía como **rango P90/P50/P10**, verificado por
+  validación cruzada (20 de 20 casos dentro del rango).
 - **Demostración neuro-simbólica:** un modelo de lenguaje (Claude) entiende la pregunta en
   español libre y el **motor de reglas** hace la física — *el lenguaje lo pone la IA; los números
   y la decisión los pone el motor, que no puede inventar.*
@@ -71,7 +74,7 @@ python -m aerogenerador servidor    # y abre http://localhost:8000
 
 ## Estado
 
-- **86 pruebas** automatizadas en verde: motor físico, diseño por rotor/potencia, **paridad
+- **133 pruebas** automatizadas en verde: motor físico, incertidumbre, validación, diseño por rotor/potencia, **paridad
   Python↔JavaScript** (la web da los mismos números que la CLI), `datos.js` al día con los CSV,
   comandos de la CLI y protección del servidor puente. Ejecutar: `cd analisis && python -m unittest`.
 - **Integración continua:** GitHub Actions ejecuta todas las pruebas en Ubuntu y Windows en cada push.

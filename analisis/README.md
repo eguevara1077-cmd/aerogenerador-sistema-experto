@@ -78,7 +78,7 @@ python -m aerogenerador clima -53.16 -70.92 50    # Punta Arenas (buje 50 m)
 ```
 
 En la web, los campos **Latitud/Longitud** + botón **«Resolver por coordenadas»** rellenan altura,
-temperatura y viento (media de las dos fuentes). Requiere **internet** y abrir la página vía
+temperatura y viento (**ERA5 corregido** por el factor regional validado; ver más abajo). Requiere **internet** y abrir la página vía
 `http://localhost:8000` (no `file://`).
 
 #### Validación contra medición real
@@ -94,6 +94,22 @@ y **NASA POWER ×~1,8**.
 > **Nota honesta:** ERA5 (~25 km) y NASA POWER (~55 km) son reanalisis de malla gruesa y
 > **subestiman** el viento en terreno complejo frente a una medición local. La altitud sí es
 > precisa. Para un estudio serio, valida con datos medidos en el sitio.
+
+#### Validación multi-estación e incertidumbre (P90/P50/P10)
+
+```bash
+python -m aerogenerador validar-estaciones   # viento medido NOAA en 5 estaciones de Ecuador (internet)
+```
+
+Compara el viento **medido** (2022-2024) de Quito, Latacunga, Cuenca, Guayaquil y Manta con ERA5
+y NASA POWER, y guarda la evidencia en `datos/validacion_estaciones.csv`. Resultado: **ERA5
+subestima siempre** (sierra ×1,75, costa ×1,38), NASA POWER no tiene un sesgo consistente y el
+k medido es ~1,5 en la sierra (Rayleigh k = 2 subestimaba la energía 21-52 %).
+
+Con esa calibración, `clima` y la web **corrigen** el viento de ERA5, usan el k regional y dan la
+energía como **P90 / P50 / P10** (P90: se supera con 90 % de probabilidad). En validación cruzada
+dejando una estación fuera, la energía medida cayó dentro de [P90, P10] en 20 de 20 casos.
+Detalle y límites en [`ANALISIS.md`](ANALISIS.md#validación-multi-estación-e-incertidumbre-2026).
 
 #### Fuente de alta resolución: Global Wind Atlas (250 m, opcional)
 
@@ -173,7 +189,7 @@ editable.
 
 ## Pruebas
 
-86 pruebas, sin dependencias fuera de la biblioteca estándar:
+133 pruebas, sin dependencias fuera de la biblioteca estándar (las que usan internet se simulan):
 
 ```bash
 cd analisis
@@ -187,6 +203,10 @@ python -m unittest -v          # descubre y ejecuta todo tests/
 | `test_paridad_js.py` | Que `web/motor.js` y `web/datos.js` den **los mismos números** que el motor Python. Requiere **Node.js**; sin él, se omite. |
 | `test_servidor_web.py` | Protección del servidor puente y validación de la respuesta del LLM (sin red ni clave). |
 | `test_cli.py` | Cada comando de `python -m aerogenerador` y los datos inyectables del dominio. |
+| `test_clima.py` | ERA5 por año en paralelo, con API simulada (sin red). |
+| `test_estaciones.py` | Lectura de NOAA ISD-Lite, filtro de cobertura y caché. |
+| `test_validar_estaciones.py` | Validación multi-estación y verificación cruzada, con series sintéticas. |
+| `test_incertidumbre.py` | Calibración, corrección regional y rango P90/P50/P10. |
 | `test_datos_js.py` | Que `web/datos.js` esté al día con `datos/*.csv` (si falla: `python -m aerogenerador generar-datos-js`). |
 
 Si cambias una fórmula en Python, cámbiala también en `web/motor.js`: `test_paridad_js.py` falla
@@ -207,18 +227,20 @@ analisis/
 │   │   ├── experto.py             Sistema experto (densidad, Weibull, potencia, 51 rangos, selección)
 │   │   ├── curvas.py              Energía por curva de potencia real + corrección de densidad
 │   │   ├── diseno_fisico.py       Diseño por diámetro de rotor / potencia objetivo (utility-scale)
-│   │   └── simulador.py           Energía mensual/anual (cálculo puro + lectura de una estación)
+│   │   ├── simulador.py           Energía mensual/anual (cálculo puro + lectura de una estación)
+│   │   └── incertidumbre.py       Corrección regional de ERA5, k regional y rango P90/P50/P10
 │   ├── datos/                     Acceso a datos
 │   │   ├── locales.py             Lectura (con caché) de los CSV: densidad, catálogo, curvas, Miraval
 │   │   ├── clima_sitio.py         Sitio por coordenadas: Open-Meteo, ERA5 y NASA POWER
-│   │   └── clima_gwa.py           Global Wind Atlas 250 m (opcional: rasterio)
+│   │   ├── clima_gwa.py           Global Wind Atlas 250 m (opcional: rasterio)
+│   │   └── estaciones_noaa.py     Viento horario medido de NOAA ISD-Lite (validación)
 │   ├── interfaces/                Lo que usa la persona
 │   │   ├── cli.py                 Comandos e impresión de resultados
 │   │   ├── asistente.py           Asistente neuro-simbólico (lenguaje + reglas)
 │   │   ├── llm.py                 Cliente LLM (Anthropic / OpenAI / Ollama) con validación
 │   │   └── servidor_web.py        Servidor puente: sirve web/ y llama al LLM server-side
 │   └── herramientas/              Mantenimiento: generar_datos_js, traza, validar_miraval,
-│                                  poc_villonaco (histórico), export_mdb.ps1
+│                                  validar_estaciones, poc_villonaco (histórico), export_mdb.ps1
 ├── tests/                         Pruebas automatizadas (python -m unittest)
 ├── datos/                         Catálogo, tabla de densidad, datos reales Miraval, curvas de potencia
 ├── tesis_texto/                   Cuerpo de la tesis (cap. 1-4) transcrito a Markdown desde los .doc
@@ -235,7 +257,8 @@ referencia como argumento opcional (`densidad(..., tabla=)`, `seleccionar_aeroge
 
 - **Densidad** del aire: tabla real `DENSID.DBF` interpolada por altura y temperatura (o
   correlación barométrica `ρ = P/(R·T)` fuera de la tabla).
-- **Distribución de viento**: Weibull; con solo la velocidad media se asume Rayleigh (k = 2).
+- **Distribución de viento**: Weibull; con solo la velocidad media se usa el **k regional medido**
+  (sierra 1,49; costa 2,25) en vez de Rayleigh (k = 2), que fallaba hasta un 52 % en la sierra.
 - **Potencia**: integración de `½·ρ·v³·pdf(v)` (método del trapecio), mapeada a potencia comercial.
 - **Energía real**: suma hora a hora de la curva del fabricante, corregida por densidad
   (IEC 61400-12 simplificado: `P_sitio = P_curva × ρ_sitio/1,225`). El método nominal × horas

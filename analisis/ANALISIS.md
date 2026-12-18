@@ -420,6 +420,8 @@ de `motor.js`) **sin tocar** la ruta legada ni sus 16 pruebas golden:
   catálogo más cercana).
 - **Distribución**: Weibull **Rayleigh (k = 2)** por defecto cuando solo se conoce la media (el modo
   tesis `k = 0,94·√V` da k ≈ 3,35 y sobreestima en sitios de viento alto).
+  Esta ruta utility-scale conserva k = 2 (validada con la producción real de Villonaco); el resto
+  del motor usa el k regional medido (ver «Validación multi-estación e incertidumbre»).
 - **Energía anual (AEP)**: integra `P(v)·f(v)` y multiplica por 8760 h. Usa la **curva de potencia
   real** del fabricante cuando existe (escalada por densidad `ρ/1,225`) o un **modelo Cp** analítico
   `P(v) = mín(0,5·ρ·A·v³·Cp, P_nominal)` cuando no hay curva.
@@ -430,3 +432,79 @@ AEP ≈ **5,37 GWh/año por turbina**, factor de planta **40,9 %**, parque ≈ *
 que coincide con la generación real reportada (~59 GWh/año, FP ~41 %). Pruebas en
 `tests/test_diseno_fisico.py` (13 casos). La curva del GW70/1500 es **representativa** de la clase 1,5 MW,
 no oficial del fabricante.
+
+---
+
+## Validación multi-estación e incertidumbre (2026)
+
+Hasta aquí la validación del viento descansaba en **una sola estación y un solo año** (Miraval,
+1999), y la energía se daba como **un solo número**. Esta sección amplía la evidencia con viento
+**medido** en varias estaciones y convierte la energía en un **rango P90/P50/P10**.
+
+### Datos
+
+Viento horario medido de **NOAA ISD-Lite** (público, sin clave; bucket `noaa-isd-pds`), 2022-2024.
+De 40 estaciones de Ecuador, solo 5 pasan un filtro objetivo de cobertura: al menos la mitad de las
+horas de cada año y 20 o más horas UTC distintas (las demás son trihorarias o solo diurnas, lo que
+sesga la media por el ciclo diario).
+
+```bash
+python -m aerogenerador validar-estaciones    # reproduce todo y reescribe datos/validacion_estaciones.csv
+```
+
+| Estación | Región | Altitud | V medida | k medido | Medido / ERA5 | Medido / NASA POWER | CV interanual |
+|---|---|---|---|---|---|---|---|
+| Quito - Tababela | sierra | 2400 m | 2,51 m/s | 1,35 | 1,59 | 0,71 | 0,8 % |
+| Latacunga | sierra | 2806 m | 4,02 m/s | 1,61 | 1,95 | 1,65 | 5,2 % |
+| Cuenca | sierra | 2532 m | 2,48 m/s | 1,49 | 1,74 | 0,76 | 9,5 % |
+| Guayaquil | costa | 6 m | 3,43 m/s | 2,31 | 1,54 | 0,93 | 6,1 % |
+| Manta | costa | 15 m | 3,45 m/s | 2,19 | 1,24 | 0,81 | 4,1 % |
+
+### Hallazgos
+
+1. **ERA5 subestima el viento en todas las estaciones**, más en la sierra (×1,59–1,95) que en la
+   costa (×1,24–1,54). Coherente con Miraval (×2,74).
+2. **NASA POWER no tiene un sesgo consistente** (×0,71–1,65): no sirve para corregir con un factor
+   fijo; se muestra solo como referencia.
+3. **Suponer Rayleigh (k = 2) es el mayor error del motor en la sierra.** El k medido allí es
+   1,35–1,61; con k = 2 la energía (hora a hora con curvas reales, contra la serie medida) sale
+   entre **−21 % y −52 %**. En la costa (k ≈ 2,2) sale **+12 % a +15 %**. Con el k medido, el error
+   baja a **−8 % … +2 %**. El k de ERA5 apenas ayuda (−21 % … +17 %).
+4. La variabilidad interanual del viento medio es moderada: 1–10 %.
+
+### Modelo de incertidumbre (`aerogenerador/dominio/incertidumbre.py`)
+
+- **Corrección del valor central** (decisión del proyecto): viento = ERA5 × factor **regional**
+  (sierra 1,75; costa 1,38, medias geométricas) y k **regional** (sierra 1,49; costa 2,25). La
+  región se decide por altitud (sierra desde 1500 m). Los valores sin corregir se siguen mostrando.
+- **Viento** en escala logarítmica: dispersión agrupada dentro de cada región, ampliada por
+  √(1 + 1/n) para predecir un sitio **nuevo**, con cuantil t de Student (hay pocas estaciones).
+- La energía se evalúa **en los cuantiles del viento** (la energía crece ~v²–v³, así que el rango es
+  asimétrico). Forma k (k ± σk) y curva/densidad (5 %) se suman en cuadratura sobre ln E.
+- Con series horarias medidas, el viento solo lleva anemómetro (3 %) y variabilidad interanual.
+- La calibración se **lee de la tabla de evidencia**; volver a ejecutar `validar-estaciones`
+  recalibra. La web recibe la misma calibración vía `web/datos.js`.
+
+**Validación cruzada dejando una estación fuera** (se calibra con las otras 4 y se predice la quinta
+desde ERA5): la energía medida cae dentro de [P90, P10] en **20 de 20** casos estación-turbina, y el
+P50 tiene un error mediano de **+2 %** (extremos −55 % y +103 %). Una primera versión lineal con un
+factor único solo cubría 12/20 y se descartó.
+
+### Dónde se aplica
+
+- `python -m aerogenerador clima`: viento corregido con su rango, k regional y energía P90/P50/P10
+  de la turbina recomendada.
+- Web: «Resolver por coordenadas» usa ERA5 corregido; la energía por curva usa Weibull con k
+  regional y muestra P90/P50/P10.
+- Asistente (consola y chat): k regional y rango P90–P10.
+- **No** se aplica a la ruta utility-scale (Villonaco), que conserva k = 2 porque está validada con
+  la producción real del parque.
+
+### Límites
+
+- **Solo 5 estaciones** (3 sierra, 2 costa) y 3 años: los factores son evidencia regional, no una
+  ley. La calibración se hizo en Ecuador; fuera de Ecuador continental la CLI lo advierte.
+- Anemómetros de **aeropuerto a 10 m** en terreno relativamente abierto y con poco viento (2,5–4 m/s):
+  crestas ventosas como Villonaco pueden tener otro régimen (k más alto).
+- El rango es **amplio** (en sitios de poco viento P10/P90 puede superar 5×). Es lo honesto con
+  viento de reanálisis; una campaña de medición local en el sitio lo reduce drásticamente.
