@@ -106,33 +106,40 @@ class TestEra5PorAnio(unittest.TestCase):
     def test_interrupcion_cancela_los_anios_en_cola(self):
         # If the caller is interrupted (Ctrl+C) while waiting, queued years must not keep being
         # requested in the background (matters in a long-lived process such as the web server).
+        # Fully deterministic, no timing: the interrupt is raised only once both workers hold a
+        # task, and those tasks stay blocked until the workers have been found and counted.
         import queue
-        import time
         iniciadas, lock = [0], threading.Lock()
+        en_curso, liberar = threading.Semaphore(0), threading.Event()
 
         def tarea(_):
             with lock:
                 iniciadas[0] += 1
-            time.sleep(0.05)
+            en_curso.release()
+            liberar.wait(10)
             return 0
         get_original = queue.Queue.get
 
         def get_interrumpido(self, *a, **kw):
             if kw.get("timeout") == 0.5:          # only the caller's wait uses this timeout
+                for _ in range(2):
+                    en_curso.acquire(timeout=10)  # both workers are now inside a task
                 raise KeyboardInterrupt
             return get_original(self, *a, **kw)
-        with mock.patch.object(queue.Queue, "get", get_interrumpido):
-            with self.assertRaises(KeyboardInterrupt):
-                C._en_paralelo(tarea, list(range(20)), 2, "cancelacion")
-        # Deterministic: wait until the workers stop instead of sleeping a fixed time. With
-        # cancellation they stop after their in-flight task; without it they would drain all 20
-        # queued tasks before stopping, however fast or slow the machine is.
-        trabajadores = [t for t in threading.enumerate() if t.name.startswith("cancelacion-")]
-        self.assertEqual(len(trabajadores), 2, "workers must be found by name, or the join proves nothing")
+        try:
+            with mock.patch.object(queue.Queue, "get", get_interrumpido):
+                with self.assertRaises(KeyboardInterrupt):
+                    C._en_paralelo(tarea, list(range(20)), 2, "cancelacion-test")
+            trabajadores = [t for t in threading.enumerate() if t.name.startswith("cancelacion-test-")]
+            self.assertEqual(len(trabajadores), 2, "workers must be found by name, or the join proves nothing")
+        finally:
+            liberar.set()
+        # With cancellation each worker stops after its in-flight task; without it they would
+        # go on to drain all 20 queued tasks.
         for t in trabajadores:
             t.join(timeout=10)
         self.assertFalse(any(t.is_alive() for t in trabajadores))
-        self.assertLessEqual(iniciadas[0], 2)    # only the requests already in flight (2 workers)
+        self.assertEqual(iniciadas[0], 2)
 
     def test_hilos_de_era5_no_retienen_la_salida(self):
         # After a fail-fast error, requests still in flight must not keep the process alive
