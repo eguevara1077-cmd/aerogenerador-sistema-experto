@@ -62,6 +62,20 @@ class TestWeibull(unittest.TestCase):
         self.assertAlmostEqual(area, 1.0, places=2)
 
 
+class TestKDesdeDatos(unittest.TestCase):
+    def test_k_es_identico_en_cualquier_orden_y_version(self):
+        # web/datos.js embeds this K and CI compares it character by character on
+        # Python 3.10 and 3.12, whose builtin sum() round differently. K must not depend
+        # on summation order or Python version (math.fsum is correctly rounded).
+        por_mes = S.cargar_lecturas()
+        por_mes.pop("_descartadas", None)
+        vs = [r["v"] for m in S.MESES for r in por_mes[m]]
+        k = E.k_desde_datos(vs)
+        self.assertEqual(k, E.k_desde_datos(list(reversed(vs))))
+        self.assertEqual(k, E.k_desde_datos(sorted(vs)))
+        self.assertAlmostEqual(k, 1.8231, places=4)
+
+
 class TestPotenciaComercial(unittest.TestCase):
     def test_rangos_representativos(self):
         self.assertEqual(E.potencia_comercial(7.0), 4.0)
@@ -159,6 +173,16 @@ class TestSobreestimacionMetodoOriginal(unittest.TestCase):
         self.assertAlmostEqual(self.factores["SWIFT"][1], 10.6, delta=0.1)
 
 
+class TestHorasUtiles(unittest.TestCase):
+    def test_horas_utiles_entre_cut_in_y_cut_out(self):
+        # Useful hours are 3 <= V <= 25 m/s: both limits count, below cut-in and above
+        # cut-out (the machine brakes) do not.
+        lecturas = [2.99, 3.0, 10.0, 25.0, 25.01, 30.0] * 10
+        por_mes = {m: [{"v": v, "t": 10.0} for v in lecturas] for m in S.MESES}
+        r = S.simular_lecturas(por_mes, altura_m=0.0)
+        self.assertTrue(all(f["horas_habiles"] == 30 for f in r["meses"]))
+
+
 class TestSimulador(unittest.TestCase):
     def test_miraval_por_defecto(self):
         r = S.simular()
@@ -166,7 +190,22 @@ class TestSimulador(unittest.TestCase):
         self.assertEqual(r["altura_m"], 2500.0)
         self.assertEqual(r["lecturas_descartadas"], 6)
         self.assertEqual(len(r["meses"]), 12)
-        self.assertAlmostEqual(r["energia_anual_kwh"], 42319.38, delta=1.0)
+        # Theoretical energy uses the REAL turbine's rated power (the one the expert
+        # recommends), not the abstract commercial power POTAUX: 5907 useful hours x 5 kW.
+        self.assertEqual(r["aerogenerador"]["TIPO"], "Britwind H5 (R9000)")
+        self.assertEqual(r["potencia_nominal_kw"], 5.0)
+        self.assertEqual(r["potencia_fuente"], "aerogenerador")
+        self.assertAlmostEqual(r["potencia_comercial_kw"], 7.16, places=2)
+        self.assertEqual(sum(f["horas_habiles"] for f in r["meses"]), 5907)
+        self.assertAlmostEqual(r["energia_anual_kwh"], 29535.0, places=6)
+
+    def test_sin_catalogo_usa_la_potencia_comercial(self):
+        from unittest import mock
+        with mock.patch.object(locales, "catalogo", return_value=[]):
+            r = S.simular()
+        self.assertIsNone(r["aerogenerador"])
+        self.assertEqual(r["potencia_fuente"], "comercial")
+        self.assertEqual(r["potencia_nominal_kw"], r["potencia_comercial_kw"])
 
 
 if __name__ == "__main__":

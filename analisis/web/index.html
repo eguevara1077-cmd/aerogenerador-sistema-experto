@@ -21,6 +21,10 @@
   main{padding:18px 24px;max-width:1280px;margin:0 auto}
   .grid{display:grid;grid-template-columns:1fr 1.25fr;gap:18px;align-items:start}
   @media(max-width:940px){.grid{grid-template-columns:1fr}}
+  /* Coordinates row: on narrow screens the button moves to its own line so lat/lon stay readable */
+  .fila-coord{flex-wrap:wrap}
+  .fila-coord>div{min-width:110px}
+  @media(max-width:560px){.fila-coord>button{flex-basis:100%}}
   .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:18px}
   .card h2{margin:0 0 12px;font-size:14px;color:var(--acc);letter-spacing:.3px;text-transform:uppercase}
   .card h3{margin:14px 0 8px;font-size:13px;color:var(--acc2)}
@@ -34,7 +38,7 @@
   .marker:hover,.marker.sel{transform:scale(1.5);background:var(--acc)}
   label{display:block;font-size:12px;color:var(--mut);margin:10px 0 4px}
   input,select{width:100%;padding:9px 10px;background:#0d1620;border:1px solid #2b3b4e;color:var(--txt);border-radius:7px;font-size:14px}
-  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;align-items:end}
   button.primary{margin-top:14px;width:100%;padding:11px;background:var(--acc);color:#06231f;border:0;border-radius:8px;font-weight:700;font-size:14px;cursor:pointer}
   button.primary:hover{background:#4fe6d4}
   .legend{color:var(--mut);font-size:11px;margin-top:10px}
@@ -95,7 +99,7 @@
           </div>
           <div class="legend" id="sitioMsg" style="margin-bottom:8px"></div>
           <div class="legend" id="nombreResultados" style="margin-bottom:8px"></div>
-          <div style="display:flex;gap:8px;align-items:flex-end;margin-bottom:6px">
+          <div class="fila-coord" style="display:flex;gap:8px;align-items:flex-end;margin-bottom:6px">
             <div style="flex:1"><label>Latitud</label><input id="lat" type="number" step="0.0001" placeholder="0.2333"></div>
             <div style="flex:1"><label>Longitud</label><input id="lon" type="number" step="0.0001" placeholder="-78.2667"></div>
             <button class="primary" style="width:auto;margin:0;padding:9px 14px;white-space:nowrap" onclick="sincronizarDesdeCampos()">Resolver por coordenadas</button>

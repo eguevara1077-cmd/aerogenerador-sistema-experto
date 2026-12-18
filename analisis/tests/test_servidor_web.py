@@ -83,9 +83,23 @@ class TestInterpretar(ServidorBase):
         llm.assert_not_called()
 
     def test_rechaza_cuerpo_demasiado_grande(self, llm):
-        enorme = json.dumps({"texto": "x" * (S.MAX_CUERPO + 1)})
-        status, _ = self.interpretar(cuerpo=enorme)
-        self.assertEqual(status, 413)
+        # Declares an oversized body but sends no body bytes: the server must answer 413 from
+        # the Content-Length alone, without waiting to read the body. Sending body bytes the
+        # server never reads makes Windows reset the connection on close (flaky test).
+        import socket
+        s = socket.create_connection(("127.0.0.1", self.puerto), timeout=5)
+        respuesta = b""
+        try:
+            s.sendall(f"POST /api/interpretar HTTP/1.1\r\nHost: localhost:{self.puerto}\r\n"
+                      f"Content-Type: application/json\r\nContent-Length: {S.MAX_CUERPO + 1}\r\n\r\n".encode())
+            while b"\r\n" not in respuesta:  # a single recv may return a partial status line
+                trozo = s.recv(1024)
+                if not trozo:
+                    break
+                respuesta += trozo
+        finally:
+            s.close()
+        self.assertTrue(respuesta.startswith(b"HTTP/1.0 413"), respuesta[:60])
         llm.assert_not_called()
 
     def test_rechaza_json_invalido_y_texto_vacio(self, llm):

@@ -4,12 +4,14 @@ Fuente original: tesisedwin/tesis2/Formsimulacion.frm + funciones.bas
 (Visual Basic 6, 2000, Edwin J. Guevara C.)
 
 Reproduce la logica del boton de simulacion:
-  - Por cada mes: velocidad media y conteo de HORAS HABILES (lecturas con V >= 3 m/s,
-    la velocidad de arranque / cut-in; cap. 2.8.3 de la tesis).
+  - Por cada mes: velocidad media y conteo de HORAS HABILES (lecturas con 3 <= V <= 25 m/s:
+    entre la velocidad de arranque / cut-in, cap. 2.8.3 de la tesis, y la de corte / cut-out).
   - Energia mensual = horas_habiles * potencia_nominal  (kWh).
   - Energia anual = suma de las 12 energias mensuales.
-  - La potencia nominal proviene del Sistema Experto (experto.disenar),
-    evaluado con la velocidad media anual del sitio.
+  - La potencia nominal es la del AEROGENERADOR REAL que recomienda el Sistema Experto
+    (experto.disenar, evaluado con la velocidad media anual del sitio). La potencia
+    comercial abstracta del experto (POTAUX) solo se usa si el catalogo esta vacio.
+    Asi la energia corresponde a una maquina que existe, y coincide con la web (motor.js).
 
 CORRECCION DE BUG respecto al original:
   En Formsimulacion.frm, dentro de cada mes, energia(i) se asignaba dos veces seguidas
@@ -22,6 +24,8 @@ ENTRADA (analisis/datos/anemometrico.csv, leida por datos.locales.leer_lecturas)
   (una fila por lectura horaria). Para usar datos reales basta exportar las 12 tablas
   mensuales de la base Access a este CSV (p. ej. con mdbtools o desde Access).
 """
+from math import fsum
+
 from .. import rutas
 from ..datos import locales
 from . import experto
@@ -50,23 +54,25 @@ def simular_lecturas(por_mes: dict[str, list[dict]], tempe_c: float | None = Non
     if not todas:
         raise ValueError("No hay lecturas anemometricas")
 
-    v_media_anual = sum(r["v"] for r in todas) / len(todas)
+    v_media_anual = fsum(r["v"] for r in todas) / len(todas)
     # Temperatura: media real de los datos salvo que se fije explicitamente
     temps = [r["t"] for r in todas if r["t"] is not None]
     if tempe_c is None:
-        tempe_c = sum(temps) / len(temps) if temps else 12.0
+        tempe_c = fsum(temps) / len(temps) if temps else 12.0
 
     # K estimado de la dispersion real de los datos del sitio (valido en cualquier
     # region); si no hay datos suficientes, disenar usa el modo tesis (0.94*sqrt V).
     K_datos = experto.k_desde_datos([r["v"] for r in todas])
     diseno = experto.disenar(v_media_anual, tempe_c, altura_m, K_datos)
-    potencia_nominal_kw = diseno["POTAUX_comercial"]
+    potencia_comercial_kw = diseno["POTAUX_comercial"]
+    ag = diseno["aerogenerador"]
+    potencia_nominal_kw = float(ag["SALIDA"]) if ag else potencia_comercial_kw
 
     filas = []
     energia_anual = 0.0
     for m in MESES:
         vs = por_mes.get(m, [])
-        v_media = sum(r["v"] for r in vs) / len(vs) if vs else 0.0
+        v_media = fsum(r["v"] for r in vs) / len(vs) if vs else 0.0
         # horas de operacion real: cut-in <= V <= cut-out
         horas_habiles = sum(1 for r in vs if CUT_IN <= r["v"] <= CUT_OUT)
         energia_kwh = horas_habiles * potencia_nominal_kw   # bug corregido: una sola vez
@@ -84,6 +90,9 @@ def simular_lecturas(por_mes: dict[str, list[dict]], tempe_c: float | None = Non
         "altura_m": altura_m,
         "lecturas_descartadas": descartadas,
         "potencia_nominal_kw": potencia_nominal_kw,
+        "potencia_comercial_kw": potencia_comercial_kw,
+        # which power the energy used: the real turbine, or the expert's POTAUX (empty catalog)
+        "potencia_fuente": "aerogenerador" if ag else "comercial",
         "aerogenerador": diseno["aerogenerador"],
         "meses": filas,
         "energia_anual_kwh": energia_anual,
