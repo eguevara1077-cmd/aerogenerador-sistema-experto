@@ -103,6 +103,8 @@ def verificacion_cruzada(filas: list[dict], series: dict[str, list[float]],
     casos = []
     for f in filas:
         otras = [g for g in filas if g["usaf"] != f["usaf"]]
+        if not otras:
+            continue  # a single station: nothing to calibrate the prediction with
         cal = incertidumbre.calibrar(otras)
         altura = float(f["elev_m"])
         if incertidumbre.region(altura) not in cal.factor_era5:
@@ -127,8 +129,10 @@ def resumir(filas: list[dict], campos=("factor_era5", "factor_power", "k_medido"
                 "min": min(f[c] for f in filas), "max": max(f[c] for f in filas)} for c in campos}
 
 
-def escribir_csv(filas: list[dict], destino=DESTINO):
-    with open(destino, "w", newline="", encoding="utf-8") as f:
+def escribir_csv(filas: list[dict], destino=None):
+    # destination resolved at call time (a default bound at definition would ignore DESTINO
+    # being redirected, e.g. by tests, and overwrite the real evidence table)
+    with open(destino or DESTINO, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=COLUMNAS, lineterminator="\n")
         w.writeheader()
         for fila in filas:
@@ -207,7 +211,10 @@ def decidir_escritura(faltan: list[str], sin_csv: bool) -> tuple[bool, int, str]
     """(write the evidence table?, exit code, message). A partial run never replaces the
     calibration and always exits 1 (incomplete data must be detectable by scripts/CI); with
     --sin-csv nothing is written, so the message does not talk about overwriting or retrying."""
-    nombre = DESTINO.relative_to(rutas.RAIZ)
+    try:
+        nombre = DESTINO.relative_to(rutas.RAIZ)
+    except ValueError:  # destination outside the project folder
+        nombre = DESTINO
     if sin_csv:
         if faltan:
             return False, 1, f"--sin-csv: no se escribe {nombre}. Corrida incompleta: faltan las estaciones {faltan}."

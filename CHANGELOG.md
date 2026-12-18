@@ -3,6 +3,20 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
 [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Corregido
+- `validar-estaciones` fallaba (`StatisticsError`) si solo se validaba una estación, en vez de
+  informar la corrida incompleta.
+- `escribir_csv` fijaba su destino al definirse la función: redirigirlo (por ejemplo, en pruebas)
+  no evitaba escribir sobre la tabla de evidencia real.
+
+### Pruebas
+- La prueba de cancelación de ERA5 espera a que terminen los hilos en vez de dormir un tiempo fijo
+  (detecta la regresión de forma determinista).
+- Prueba de punta a punta de `validar-estaciones`: código de salida y escritura de la tabla en
+  corridas completas, parciales, con `--sin-csv` y con una sola estación.
+
 ## [1.0.0] — 2026-12-18
 
 Primera versión estable: reconstrucción verificable de la tesis de 2000, convertida en una
