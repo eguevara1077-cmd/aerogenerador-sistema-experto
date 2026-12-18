@@ -253,18 +253,26 @@ async function resolverCoordenadas() {
   const fin = new Date().getFullYear() - 1, ini = fin - 2;  // ERA5: 3 anios completos
   const avg = arr => { const v = arr.filter(x => x != null); return v.reduce((p, c) => p + c, 0) / v.length; };
   msg.textContent = "Consultando dos fuentes (Open-Meteo/ERA5 + NASA POWER)\u2026";
+  // Open-Meteo takes minutes to answer a cold multi-year request for a new point but ~11 s
+  // for one year: ask one year per request, concurrently, and join the hours
+  // (same as aerogenerador/datos/clima_sitio.py).
+  const era5Anio = anio => fetch(`https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}` +
+      `&start_date=${anio}-01-01&end_date=${anio}-12-31` +
+      `&hourly=wind_speed_10m,wind_speed_100m,temperature_2m&wind_speed_unit=ms&timezone=auto`)
+    .then(r => { if (!r.ok) throw new Error("ERA5 HTTP " + r.status); return r.json(); });
+  const anios = Array.from({length: fin - ini + 1}, (_, i) => ini + i);
   try {
-    const [elevR, era5R, powerR] = await Promise.all([
+    const [elevR, partes, powerR] = await Promise.all([
       fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat}&longitude=${lon}`),
-      fetch(`https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}` +
-            `&start_date=${ini}-01-01&end_date=${fin}-12-31` +
-            `&hourly=wind_speed_10m,wind_speed_100m,temperature_2m&wind_speed_unit=ms&timezone=auto`),
+      Promise.all(anios.map(era5Anio)),
       fetch(`https://power.larc.nasa.gov/api/temporal/climatology/point` +
             `?parameters=WS10M,WS50M,T2M&community=RE&longitude=${lon}&latitude=${lat}&format=JSON`),
     ]);
-    if (!elevR.ok || !era5R.ok) throw new Error("respuesta no OK");
+    if (!elevR.ok) throw new Error("respuesta no OK");
     const elev = (await elevR.json()).elevation[0];
-    const h = (await era5R.json()).hourly;
+    const unir = clave => partes.flatMap(p => p.hourly[clave]);
+    const h = {wind_speed_10m: unir("wind_speed_10m"), wind_speed_100m: unir("wind_speed_100m"),
+               temperature_2m: unir("temperature_2m")};
     if (!h.wind_speed_10m.filter(x => x != null).length) throw new Error("ERA5 sin datos para ese punto");
     const e10 = avg(h.wind_speed_10m), e100 = avg(h.wind_speed_100m), eT = avg(h.temperature_2m);
     const aE = Math.log(e100 / e10) / Math.log(10), eHub = e10 * Math.pow(HUB / 10, aE);
