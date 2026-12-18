@@ -1,0 +1,18 @@
+# Dependabot keeps the SHA-pinned GitHub Actions in .github/workflows/ up to date:
+# it opens a pull request that updates the commit SHA and the "# vX.Y.Z" comment.
+# The project has no other dependencies (Python standard library only).
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    # One pull request per week with every action update, instead of one per action.
+    groups:
+      acciones:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "ci"
+    open-pull-requests-limit: 5
