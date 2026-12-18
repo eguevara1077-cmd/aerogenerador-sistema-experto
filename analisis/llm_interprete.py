@@ -166,7 +166,9 @@ def interpretar_con_llm(texto: str):
             d = normalizar_parametros(interpretar_openai(texto, ok))
             d["_fuente"] = "LLM OpenAI"
             return d
-    except (urllib.error.URLError, KeyError, ValueError, json.JSONDecodeError, TimeoutError) as e:
+    except (urllib.error.URLError, KeyError, ValueError, TimeoutError,
+            StopIteration, IndexError, TypeError, RecursionError) as e:
+        # Network failures and any unexpected response shape from the provider.
         print(f"  [aviso] fallo la llamada al LLM ({e}); se usa la capa simulada.")
         return None
     return None  # nada configurado -> fallback

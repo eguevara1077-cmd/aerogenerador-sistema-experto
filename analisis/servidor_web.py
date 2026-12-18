@@ -49,6 +49,12 @@ MAX_CUERPO = 8 * 1024  # bytes; una pregunta en lenguaje natural cabe de sobra
 HOSTS_LOCALES = ("localhost", "127.0.0.1")
 
 
+def origenes_permitidos(puerto: int) -> set[str]:
+    """Origins of pages served by this server. Browsers omit the default port (80)."""
+    sufijo = "" if puerto == 80 else f":{puerto}"
+    return {f"http://{h}{sufijo}" for h in HOSTS_LOCALES}
+
+
 def _fuente_configurada():
     """Describe que LLM usaria el servidor, en el mismo orden de prioridad que
     llm_interprete.interpretar_con_llm; None si no hay ninguno configurado."""
@@ -62,6 +68,8 @@ def _fuente_configurada():
 
 
 class Handler(SimpleHTTPRequestHandler):
+    timeout = 15  # seconds per socket read: a client that stalls cannot hold a thread forever
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=WEB, **kwargs)
 
@@ -81,8 +89,7 @@ class Handler(SimpleHTTPRequestHandler):
         origen = self.headers.get("origin")
         if origen is None:
             return True  # same-origin GET, curl, tests
-        puerto = self.server.server_address[1]
-        return origen.lower() in {f"http://{h}:{puerto}" for h in HOSTS_LOCALES}
+        return origen.lower() in origenes_permitidos(self.server.server_address[1])
 
     def do_GET(self):
         if self.path.split("?")[0] == "/api/estado":
@@ -108,7 +115,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(413, {"error": f"cuerpo mayor a {MAX_CUERPO} bytes"})
         try:
             datos = json.loads(self.rfile.read(n).decode("utf-8")) if n > 0 else {}
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, UnicodeDecodeError, RecursionError):
             return self._json(400, {"error": "cuerpo JSON invalido"})
         texto = datos.get("texto") if isinstance(datos, dict) else None
         if not isinstance(texto, str) or not texto.strip():

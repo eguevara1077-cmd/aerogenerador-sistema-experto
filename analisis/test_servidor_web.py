@@ -95,6 +95,28 @@ class TestInterpretar(ServidorBase):
         self.assertEqual(self.interpretar(cuerpo='{"texto": 42}')[0], 400)
         llm.assert_not_called()
 
+    def test_json_profundamente_anidado_es_400(self, llm):
+        # json.loads raises RecursionError (not ValueError) on deep nesting.
+        status, _ = self.interpretar(cuerpo="[" * 4000 + "]" * 4000)
+        self.assertEqual(status, 400)
+        llm.assert_not_called()
+
+    def test_cuerpo_incompleto_no_bloquea_el_servidor(self, llm):
+        import socket
+        with mock.patch.object(S.Handler, "timeout", 0.5):
+            s = socket.create_connection(("127.0.0.1", self.puerto), timeout=5)
+            s.sendall(b"POST /api/interpretar HTTP/1.1\r\nHost: localhost\r\n"
+                      b"Content-Type: application/json\r\nContent-Length: 100\r\n\r\n{\"tex")
+            s.settimeout(5)
+            try:
+                datos = s.recv(1024)  # server must close (or answer) after its timeout
+            except socket.timeout:
+                self.fail("the server kept the connection open past its timeout")
+            finally:
+                s.close()
+        self.assertFalse(datos.startswith(b"HTTP/1.0 200"))
+        llm.assert_not_called()
+
     def test_sin_llm_responde_503(self, llm):
         llm.return_value = None
         self.assertEqual(self.interpretar()[0], 503)
@@ -119,6 +141,39 @@ class TestEstadoYEstaticos(ServidorBase):
         status, texto = self.pedir("GET", "/index.html")
         self.assertEqual(status, 200)
         self.assertIn("<script src=\"motor.js\"></script>", texto)
+
+
+class TestOrigenesPermitidos(unittest.TestCase):
+    def test_puerto_normal_exige_puerto_en_origin(self):
+        self.assertEqual(S.origenes_permitidos(8000),
+                         {"http://localhost:8000", "http://127.0.0.1:8000"})
+
+    def test_handler_tiene_timeout_de_socket(self):
+        # Without it a client that never finishes its body blocks a thread forever.
+        self.assertIsNotNone(S.Handler.timeout)
+        self.assertLessEqual(S.Handler.timeout, 30)
+
+    def test_puerto_80_acepta_origin_sin_puerto(self):
+        # Browsers omit the default port in Origin.
+        self.assertIn("http://localhost", S.origenes_permitidos(80))
+        self.assertIn("http://127.0.0.1", S.origenes_permitidos(80))
+
+
+class TestRespuestasRarasDelProveedor(unittest.TestCase):
+    def test_anthropic_sin_bloque_de_texto_cae_a_none(self):
+        with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x"}, clear=True), \
+             mock.patch.object(L, "_post", return_value={"content": [{"type": "thinking"}]}):
+            self.assertIsNone(L.interpretar_con_llm("hola"))
+
+    def test_openai_sin_choices_cae_a_none(self):
+        with mock.patch.dict("os.environ", {"OPENAI_API_KEY": "x"}, clear=True), \
+             mock.patch.object(L, "_post", return_value={"choices": []}):
+            self.assertIsNone(L.interpretar_con_llm("hola"))
+
+    def test_ollama_con_respuesta_nula_cae_a_none(self):
+        with mock.patch.dict("os.environ", {"OLLAMA_MODEL": "m"}, clear=True), \
+             mock.patch.object(L, "_post", return_value={"message": None}):
+            self.assertIsNone(L.interpretar_con_llm("hola"))
 
 
 class TestNormalizarParametros(unittest.TestCase):
