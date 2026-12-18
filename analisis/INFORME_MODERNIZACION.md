@@ -102,7 +102,7 @@ contra los datos reales, de modo que cualquier divergencia señalara un error de
 
 ### 5.1 Motor del experto reconstruido
 
-`aerogenerador_experto.py` reproduce el núcleo del experto: densidad del aire (tabla real
+`aerogenerador/dominio/experto.py` reproduce el núcleo del experto: densidad del aire (tabla real
 interpolada por altura y temperatura), factores de Weibull **K** y **C**, integración de la
 densidad de potencia y selección del aerogenerador real desde el catálogo. Resultados de prueba
 para sitios de Imbabura (2200–2800 m):
@@ -120,7 +120,7 @@ rango esperado y potencia creciendo con el cubo del viento (límite de Betz [2])
 
 - Las tablas `.DBF` del experto (`datosaer`, `densid`, `valpot`) se migraron a CSV.
 - La base `MIRAVAL.MDB` (Access 97 / JET3) se exportó con el proveedor **Jet 4.0 de 32 bits** vía
-  PowerShell (`export_mdb.ps1`), ya que los proveedores modernos rechazan el formato antiguo.
+  PowerShell (`aerogenerador/herramientas/export_mdb.ps1`), ya que los proveedores modernos rechazan el formato antiguo.
   Resultado: **8.760 lecturas horarias reales del año 1999** (viento medio anual **4,56 m/s**,
   temperatura media **13,7 °C**).
 - La base `GENERADO.MDB` (44 MB) contiene un catálogo histórico enriquecido (`genedat`, 47 filas)
@@ -226,7 +226,7 @@ de lenguaje de forma confiable.
   resulta en **~59,1 GWh/año (factor de planta 40,9 %)**, coincidente con la generación real
   reportada (~59 GWh/año, FP ~41 %). El motor legado, atado a un rotor de referencia fijo, solo
   recomendaba una máquina de ~50 kW; la ruta nueva acepta diámetro de rotor y potencia objetivo y
-  cierra esa limitación (13 pruebas en `test_diseno_fisico.py`). La curva del GW70/1500 es
+  cierra esa limitación (13 pruebas en `tests/test_diseno_fisico.py`). La curva del GW70/1500 es
   representativa de su clase, no oficial del fabricante.
 
 ---
@@ -390,10 +390,10 @@ par de entradas con autor dudoso en el original se marcan para verificar.
 
 ```
 cd analisis
-python aerogenerador_experto.py     # diseño por sitio (experto)
-python simulador.py                 # energía mensual y anual
-python curva_potencia.py            # energía por curva real (AEP) y factor de planta
-python neuro_simbolico.py           # demostración IA (lenguaje + reglas)
+python -m aerogenerador experto     # diseño por sitio (experto)
+python -m aerogenerador simular     # energía mensual y anual
+python -m aerogenerador curvas      # energía por curva real (AEP) y factor de planta
+python -m aerogenerador asistente   # demostración IA (lenguaje + reglas)
 
 # Interfaz web (para el botón "Resolver altitud" y el chat con LLM):
 cd web && servir.bat                # sirve en http://localhost:8000 (asistente vía Claude por el puente)

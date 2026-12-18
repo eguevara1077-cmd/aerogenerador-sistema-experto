@@ -11,12 +11,11 @@ Por que un puente:
   el navegador (CORS). Este servidor recibe la pregunta, llama al LLM desde Python
   (donde la clave vive en el entorno) y devuelve solo los parametros extraidos.
 
-Uso:
-    cd analisis
-    python servidor_web.py           # http://localhost:8000
-    python servidor_web.py 8080      # otro puerto
+Uso (desde la carpeta analisis):
+    python -m aerogenerador servidor          # http://localhost:8000
+    python -m aerogenerador servidor 8080     # otro puerto
 
-La clave se lee del entorno, igual que neuro_simbolico.py:
+La clave se lee del entorno, igual que el asistente de consola:
     ANTHROPIC_API_KEY  (Claude)  u  OPENAI_API_KEY  u  OLLAMA_MODEL (Ollama local).
 Si no hay ninguna, el chat del navegador cae solo a su analizador local (regex),
 sin romperse.
@@ -35,15 +34,15 @@ Proteccion del API (cada llamada al LLM cuesta dinero con la clave del usuario):
   - POST exige Content-Type: application/json (fuerza preflight CORS) -> 415
   - Cuerpo limitado a MAX_CUERPO bytes                                -> 413
 """
+import argparse
 import json
 import os
-import sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
-BASE = os.path.dirname(os.path.abspath(__file__))
-WEB = os.path.join(BASE, "web")
-sys.path.insert(0, BASE)
-import llm_interprete  # noqa: E402  (se importa tras ajustar sys.path)
+from .. import rutas
+from . import llm as llm_interprete
+
+WEB = str(rutas.WEB)
 
 MAX_CUERPO = 8 * 1024  # bytes; una pregunta en lenguaje natural cabe de sobra
 HOSTS_LOCALES = ("localhost", "127.0.0.1")
@@ -130,13 +129,11 @@ class Handler(SimpleHTTPRequestHandler):
         pass  # servidor silencioso
 
 
-def main():
-    puerto = 8000
-    if len(sys.argv) > 1:
-        try:
-            puerto = int(sys.argv[1])
-        except ValueError:
-            print(f"Puerto invalido: {sys.argv[1]!r}; se usa 8000.")
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="aerogenerador servidor",
+                                description="Sirve la web en localhost con el asistente IA.")
+    p.add_argument("puerto", type=int, nargs="?", default=8000)
+    puerto = p.parse_args(argv).puerto
     fuente = _fuente_configurada()
     print("=" * 64)
     print(f"  Web servida en  http://localhost:{puerto}")
@@ -148,7 +145,4 @@ def main():
         ThreadingHTTPServer(("127.0.0.1", puerto), Handler).serve_forever()
     except KeyboardInterrupt:
         print("\nServidor detenido.")
-
-
-if __name__ == "__main__":
-    main()
+    return 0

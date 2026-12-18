@@ -1,6 +1,8 @@
+# Exports the 12 monthly tables of MIRAVAL.MDB (Access, Jet 4.0) to datos/anemometrico.csv.
+# Requires Windows with the Jet OLEDB provider (32-bit PowerShell). Paths default to the repo layout.
 param(
-  [string]$Path = 'D:\programas_varios\tesis_aerogenerador\tesisedwin\tesis2\bases\MIRAVAL.MDB',
-  [string]$Out  = 'D:\programas_varios\tesis_aerogenerador\analisis\datos\anemometrico.csv'
+  [string]$Path = (Join-Path $PSScriptRoot '..\..\..\tesisedwin\tesis2\bases\MIRAVAL.MDB'),
+  [string]$Out  = (Join-Path $PSScriptRoot '..\..\datos\anemometrico.csv')
 )
 $meses = 'Enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'
 $c = New-Object -ComObject ADODB.Connection

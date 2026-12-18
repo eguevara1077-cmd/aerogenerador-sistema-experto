@@ -1,7 +1,7 @@
 """
 ENCHUFE PARA UN LLM REAL (capa neuronal del sistema neuro-simbolico).
 
-Reemplaza la capa de lenguaje "de juguete" de neuro_simbolico.py por una llamada a
+Reemplaza la capa de lenguaje "de juguete" de interfaces/asistente.py por una llamada a
 un modelo real (Claude de Anthropic u OpenAI-compatible). El LLM solo hace UNA cosa:
 entender la pregunta en espanol libre y devolver un JSON con los parametros. La fisica
 la sigue haciendo tu motor de reglas (capa simbolica), que es la que no puede inventar.
@@ -18,13 +18,13 @@ el codigo usa Ollama primero, porque definirlo es una eleccion explicita del usu
      4. Activa el modo local y ejecuta:
            Windows PowerShell:  $env:OLLAMA_MODEL = "llama3.1"
            Linux/Mac:           export OLLAMA_MODEL="llama3.1"
-           python neuro_simbolico.py
+           python -m aerogenerador asistente
      (host por defecto http://localhost:11434; cambialo con OLLAMA_HOST si hace falta)
 
   B) API Anthropic (Claude):  $env:ANTHROPIC_API_KEY = "sk-ant-..."  (de pago)  <-- recomendado
   C) API OpenAI:              $env:OPENAI_API_KEY = "sk-..."         (de pago)
 
-Si no hay nada configurado, neuro_simbolico.py usa la capa simulada (fallback, gratis).
+Si no hay nada configurado, el asistente usa la capa simulada (fallback, gratis).
 No requiere instalar paquetes de Python: usa urllib de la libreria estandar.
 """
 import json

@@ -13,15 +13,13 @@ La clave: el lenguaje lo pone el modelo neuronal; los NUMEROS y la DECISION los 
 el motor de reglas. El modelo nunca inventa la fisica: la delega. Y la respuesta en
 lenguaje natural esta "aterrizada" (grounded) en el calculo real, no alucinada.
 """
+import argparse
 import re
-from math import exp, sqrt
+from math import exp
 
-import aerogenerador_experto as E
-import curva_potencia as CP
-try:
-    import llm_interprete  # enchufe para un LLM real (opcional)
-except ImportError:
-    llm_interprete = None
+from ..dominio import curvas as CP
+from ..dominio import experto as E
+from . import llm as llm_interprete  # enchufe para un LLM real (opcional, via entorno)
 
 # Pequeno gazetteer de ejemplo para el modo SIN LLM (fallback por regex).
 # Con un LLM real no se usa: el modelo infiere la altitud de cualquier lugar del
@@ -95,11 +93,7 @@ def aep_rayleigh(vmedia: float, archivo_curva: str, densidad: float) -> float:
 def responder(texto: str) -> str:
     # CAPA NEURONAL: usa el LLM real si hay clave de API; si no, la capa simulada.
     d = None
-    if llm_interprete is not None:
-        d = llm_interprete.interpretar_con_llm(texto)
-        if d is not None:
-            d.setdefault("lugar", None)
-            d.setdefault("intencion", "disenar")
+    d = llm_interprete.interpretar_con_llm(texto)  # already validated by normalizar_parametros
     fuente = "LLM" if d else "simulada"
     if d is None:
         d = interpretar(texto)                  # fallback
@@ -162,22 +156,30 @@ def responder(texto: str) -> str:
     return "\n".join(out)
 
 
-if __name__ == "__main__":
-    preguntas = [
-        "¿Que aerogenerador me conviene en Otavalo (Imbabura) si el viento es de 5 m/s?",
-        "Cuanta energia produciria en La Paz, Bolivia, con viento de 7 m/s al ano?",
-        "Necesito disenar para un sitio costero a 20 m con viento 9 m/s y 18 grados",
-        "¿Cuanta energia en Punta Arenas con 10 m/s?",
-    ]
+PREGUNTAS_DEMO = [
+    "¿Que aerogenerador me conviene en Otavalo (Imbabura) si el viento es de 5 m/s?",
+    "Cuanta energia produciria en La Paz, Bolivia, con viento de 7 m/s al ano?",
+    "Necesito disenar para un sitio costero a 20 m con viento 9 m/s y 18 grados",
+    "¿Cuanta energia en Punta Arenas con 10 m/s?",
+]
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="aerogenerador asistente",
+                                description="Pregunta en espanol libre; el motor de reglas calcula.")
+    p.add_argument("pregunta", nargs="*", help="pregunta (sin ella se ejecutan 4 preguntas de demostracion)")
+    a = p.parse_args(argv)
+    preguntas = [" ".join(a.pregunta)] if a.pregunta else PREGUNTAS_DEMO
     print("=" * 74)
     print("  DEMOSTRACION NEURO-SIMBOLICA  (lenguaje + motor de reglas)")
     print("=" * 74)
-    for p in preguntas:
+    for pregunta in preguntas:
         print()
-        print(responder(p))
+        print(responder(pregunta))
     print()
     print("=" * 74)
     print("  Clave: el LENGUAJE lo pone la capa neuronal; los NUMEROS y la DECISION")
     print("  los pone tu motor de reglas. La respuesta natural esta aterrizada en")
     print("  el calculo real -> no puede inventar la fisica.")
     print("=" * 74)
+    return 0

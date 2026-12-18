@@ -41,10 +41,10 @@ VB6 + DAO dependen de componentes retirados). Este repositorio es un **proyecto 
 
 ```bash
 cd analisis
-python aerogenerador_experto.py     # diseño por sitio: densidad, Weibull, potencia, turbina
-python simulador.py                 # energía mensual y anual (datos reales de Miraval)
-python curva_potencia.py            # energía por curva real (AEP) y factor de planta
-python neuro_simbolico.py           # asistente IA: pregunta en español + motor de reglas
+python -m aerogenerador experto     # diseño por sitio: densidad, Weibull, potencia, turbina
+python -m aerogenerador simular     # energía mensual y anual (datos reales de Miraval)
+python -m aerogenerador curvas      # energía por curva real (AEP) y factor de planta
+python -m aerogenerador asistente   # asistente IA: pregunta en español + motor de reglas
 ```
 
 Interfaz web (mapa, diseño, catálogo, curvas y chat):

@@ -1,12 +1,12 @@
 """
-Tests for the web bridge server (servidor_web.py) and the LLM output validation
-(llm_interprete.normalizar_parametros).
+Tests for the web bridge server (interfaces/servidor_web.py) and the LLM output validation
+(interfaces/llm.normalizar_parametros).
 
 The server is started on a free local port in a background thread; the LLM call is
 replaced by a stub, so no network access or API key is needed.
 
     cd analisis
-    python -m unittest test_servidor_web -v
+    python -m unittest tests.test_servidor_web -v
 """
 import http.client
 import json
@@ -15,8 +15,8 @@ import unittest
 from http.server import ThreadingHTTPServer
 from unittest import mock
 
-import llm_interprete as L
-import servidor_web as S
+from aerogenerador.interfaces import llm as L
+from aerogenerador.interfaces import servidor_web as S
 
 RESPUESTA_LLM = {"intencion": "energia", "viento": 6, "temp": 14, "altura": 2550,
                  "lugar": "Otavalo"}

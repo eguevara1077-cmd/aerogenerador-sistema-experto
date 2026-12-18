@@ -9,7 +9,7 @@ cases in both engines and compare the results.
 Requires Node.js on PATH; the whole module is skipped when it is not available.
 
     cd analisis
-    python -m unittest test_paridad_js -v
+    python -m unittest tests.test_paridad_js -v
 """
 import json
 import os
@@ -17,11 +17,13 @@ import shutil
 import subprocess
 import unittest
 
-import aerogenerador_experto as E
-import curva_potencia as CP
-import diseno_fisico as DF
+from aerogenerador import rutas
+from aerogenerador.datos import locales
+from aerogenerador.dominio import curvas as CP
+from aerogenerador.dominio import diseno_fisico as DF
+from aerogenerador.dominio import experto as E
 
-_WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
+_WEB = str(rutas.WEB)
 _NODE = shutil.which("node")
 
 # ---- Shared cases (evaluated identically in Python and JS) ----
@@ -141,7 +143,7 @@ class TestParidadJS(unittest.TestCase):
 
     def test_catalogo_identico(self):
         py = [[r["TIPO"], r["SALIDA"], float(r["ROTOR"]), float(r["CUT_IN_MS"])]
-              for r in E._DATOSAER]
+              for r in locales.catalogo()]
         self.assertEqual(py, self.js["catalogo"])
 
     def test_curvas_identicas(self):

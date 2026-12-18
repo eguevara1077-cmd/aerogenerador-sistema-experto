@@ -1,12 +1,12 @@
 """Pruebas de la ruta física generalizada (diseno_fisico): diseño por diámetro de rotor
 y por potencia objetivo, con validación del caso real Parque Eólico Villonaco.
 
-Correr: python -m unittest test_diseno_fisico -v
+Correr: python -m unittest tests.test_diseno_fisico -v
 """
 import math
 import unittest
 
-import diseno_fisico as df
+from aerogenerador.dominio import diseno_fisico as df
 
 
 class TestWeibull(unittest.TestCase):

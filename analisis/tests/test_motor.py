@@ -5,16 +5,16 @@ Fijan los resultados ya verificados ("golden values") para detectar regresiones 
 respaldar la afirmacion de "reconstruccion verificable". No requieren instalar nada:
 
     cd analisis
-    python -m unittest test_motor -v      # o:  python test_motor.py
+    python -m unittest tests.test_motor -v
 
 Si un valor de referencia cambia a proposito (por ejemplo, al actualizar el catalogo
 o una curva), actualiza el golden correspondiente con una nota del motivo.
 """
 import unittest
 
-import aerogenerador_experto as E
-import curva_potencia as CP
-import simulador as S
+from aerogenerador.dominio import curvas as CP
+from aerogenerador.dominio import experto as E
+from aerogenerador.dominio import simulador as S
 
 
 class TestDensidad(unittest.TestCase):
