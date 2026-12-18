@@ -128,6 +128,7 @@ class TestEra5PorAnio(unittest.TestCase):
         # cancellation they stop after their in-flight task; without it they would drain all 20
         # queued tasks before stopping, however fast or slow the machine is.
         trabajadores = [t for t in threading.enumerate() if t.name.startswith("cancelacion-")]
+        self.assertEqual(len(trabajadores), 2, "workers must be found by name, or the join proves nothing")
         for t in trabajadores:
             t.join(timeout=10)
         self.assertFalse(any(t.is_alive() for t in trabajadores))

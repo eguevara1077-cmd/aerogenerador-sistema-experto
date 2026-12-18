@@ -192,6 +192,10 @@ class TestMainDePuntaAPunta(unittest.TestCase):
         # still report and refuse to write, not crash.
         codigo, escrito, salida = self._ejecutar([], falla=("000002", "000003"))
         self.assertEqual((codigo, escrito), (1, False))
+        self.assertIn("No se reescribe", salida)          # the incomplete run is reported
+        self.assertIn("['000002', '000003']", salida)
+        self.assertIn("Resumen (1 estaciones", salida)    # the validated station is still shown
+        self.assertNotIn("Verificacion cruzada", salida)  # nothing to cross-validate with one
 
 
 class TestComando(unittest.TestCase):
