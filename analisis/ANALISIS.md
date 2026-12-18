@@ -449,7 +449,7 @@ horas de cada año y 20 o más horas UTC distintas (las demás son trihorarias o
 sesga la media por el ciclo diario).
 
 ```bash
-python -m aerogenerador validar-estaciones    # reproduce todo y reescribe datos/validacion_estaciones.csv
+python -m aerogenerador validar-estaciones    # reproduce todo y reescribe datos/evidencia_validacion.csv
 ```
 
 | Estación | Región | Altitud | V medida | k medido | Medido / ERA5 | Medido / NASA POWER | CV interanual |

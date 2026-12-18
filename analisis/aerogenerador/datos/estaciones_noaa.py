@@ -10,7 +10,9 @@ Downloads are cached in datos/noaa_cache/ (regenerable, not versioned).
 """
 import csv
 import gzip
+import os
 import urllib.request
+import zlib
 from pathlib import Path
 
 from .. import rutas
@@ -51,19 +53,33 @@ def pasa_filtro(lecturas, anio: int) -> bool:
     return n >= FRACCION_MIN * horas_anio and distintas >= HORAS_DISTINTAS_MIN
 
 
+def _descargar(usaf: str, wban: str, anio: int, archivo: Path, timeout: int):
+    """Download to a temporary file and rename it: an interrupted download never leaves a
+    partial file under the final cache name."""
+    with urllib.request.urlopen(URL.format(anio=anio, usaf=usaf, wban=wban), timeout=timeout) as r:
+        datos = r.read()
+    archivo.parent.mkdir(parents=True, exist_ok=True)
+    temporal = archivo.with_name(archivo.name + ".tmp")
+    temporal.write_bytes(datos)
+    os.replace(temporal, archivo)
+
+
 def lecturas_anio(usaf: str, wban: str, anio: int, cache: Path = CACHE, timeout: int = 60):
-    """Hourly readings of one station-year, downloaded once and then read from the cache."""
-    cache = Path(cache)
-    archivo = cache / f"{usaf}-{wban}-{anio}.gz"
+    """Hourly readings of one station-year, downloaded once and then read from the cache.
+    A corrupt cached file (e.g. from an older interrupted run) is downloaded again once."""
+    archivo = Path(cache) / f"{usaf}-{wban}-{anio}.gz"
     if not archivo.exists():
-        with urllib.request.urlopen(URL.format(anio=anio, usaf=usaf, wban=wban), timeout=timeout) as r:
-            datos = r.read()
-        cache.mkdir(parents=True, exist_ok=True)
-        archivo.write_bytes(datos)
-    return parsear_isd_lite(gzip.decompress(archivo.read_bytes()).decode("ascii", "replace"))
+        _descargar(usaf, wban, anio, archivo, timeout)
+    try:
+        crudo = gzip.decompress(archivo.read_bytes())
+    except (OSError, EOFError, zlib.error):
+        archivo.unlink(missing_ok=True)
+        _descargar(usaf, wban, anio, archivo, timeout)
+        crudo = gzip.decompress(archivo.read_bytes())
+    return parsear_isd_lite(crudo.decode("ascii", "replace"))
 
 
-def estaciones_validacion(ruta: Path = rutas.DATOS / "estaciones_validacion.csv") -> list[dict]:
+def estaciones_validacion(ruta: Path = rutas.DATOS / "estaciones_noaa.csv") -> list[dict]:
     """Stations that passed the coverage filter in 2022-2024 (see odd/tasks)."""
     with open(ruta, newline="", encoding="utf-8") as f:
         return [{**r, "lat": float(r["lat"]), "lon": float(r["lon"]), "elev_m": float(r["elev_m"])}

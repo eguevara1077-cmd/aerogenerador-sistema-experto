@@ -18,16 +18,16 @@ Test runner: `cd analisis && python -m unittest` (stdlib; network-free tests wit
   (Rayleigh k = 2 and thesis k = 0.94*sqrt(V)) against the hour-by-hour energy of the measured
   series with real power curves.
 - S4: Interannual variability: standard deviation of the yearly mean wind (stations and ERA5).
-- S5: Uncertainty model (decision L5: correct the central value AND give a range):
-  - Calibration is read from the evidence table `datos/validacion_estaciones.csv` (single source;
-    re-running `validar-estaciones` recalibrates): ERA5 wind factor = median of measured/ERA5
-    with its sample standard deviation; Weibull k by region = median measured k of the stations
-    in the region (sierra: altitude >= 1500 m; costa: below), with its spread.
-  - Components on energy (relative sigma): wind (reanalysis factor spread, or measurement +
-    interannual for measured series) x AEP elasticity to wind speed; Weibull shape (AEP at k +/-
-    sigma_k); power curve + density correction (5 %). sigma_total = sqrt(sum sigma_i^2).
-  - Report P50 (central), P75 = P50 (1 - 0.674 sigma), P90 = P50 (1 - 1.2816 sigma), floored at 0,
-    and list each component.
+- S5: Uncertainty model (decision L5: correct the central value AND give a range; method per L6):
+  - Calibration is read from `datos/evidencia_validacion.csv` (single source; re-running
+    `validar-estaciones` recalibrates, and only rewrites it when every station succeeded).
+  - ERA5 wind factor by REGION (sierra: altitude >= 1500 m; costa: below) = geometric mean of the
+    region's measured/ERA5; Weibull k by region = median measured k.
+  - Wind uncertainty in log space: pooled within-region sd of ln(factor) x sqrt(1 + 1/n) (new
+    site), one-sided Student-t quantile (few stations). Energy evaluated at the wind quantiles
+    (asymmetric); Weibull shape (k +/- sigma_k, pooled) and power curve/density (5 %) added in
+    quadrature on ln E.
+  - Report P90 / P50 / P10 and each component.
 - S6: CLI `validar-estaciones` writes the evidence table (done). `clima`: wind = ERA5 x factor
   (raw ERA5 and NASA POWER still shown), regional k, and energy P50/P75/P90 of the recommended
   turbine. Web: "Resolver por coordenadas" uses the corrected ERA5 wind; site energy by power
@@ -60,7 +60,7 @@ so no parallel-writer reason; all inline.
   measured/NASA POWER 0.81 [0.71, 1.65] (no consistent sign); measured k 1.61 [1.35, 2.31]
   (sierra 1.35-1.61, coast 2.19-2.31); ERA5 k 1.96 [1.46, 2.60]; interannual CV 5 % [1, 10];
   energy error of mean-only shortcuts: k=2 -21.5 % [-52, +15], thesis k -1.8 % [-22, +33],
-  measured k -3.2 % [-8, +2], ERA5 k -16 % [-21, +17]. Evidence: datos/validacion_estaciones.csv.
+  measured k -3.2 % [-8, +2], ERA5 k -16 % [-21, +17]. Evidence: datos/evidencia_validacion.csv.
 - L5 (2026-12-18, user decision): "Corregir y dar rango (Recomendado)": central value corrected
   (ERA5 x factor, k by region), raw values still shown, P50/P90 range from the measured spread;
   documented as based on 5 stations.
@@ -75,3 +75,4 @@ so no parallel-writer reason; all inline.
   Utility-scale path (Villonaco) keeps k = 2: validated against real production (59 GWh), while
   the regional k comes from low-wind airport stations (documented limit).
 - L8: Closed. 133 tests green on Python 3.11 and 3.12; browser check 18/18. Push/PR/merge: user.
+- L9: Review of PR #7 (approved, non-blocking): partial validation runs no longer overwrite the calibration; atomic NOAA cache with re-download of corrupt files; coverage filter applied per year; validation uses diseno_fisico.funcion_energia; CSVs renamed estaciones_noaa.csv (input) / evidencia_validacion.csv (generated). Evidence table unchanged byte for byte.

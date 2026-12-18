@@ -100,7 +100,7 @@ def leer_lecturas(ruta: Path = rutas.ANEMOMETRICO) -> dict[str, list[dict]]:
     return por_mes
 
 
-def leer_validacion(ruta: Path = rutas.DATOS / "validacion_estaciones.csv") -> list[dict]:
+def leer_validacion(ruta: Path = rutas.DATOS / "evidencia_validacion.csv") -> list[dict]:
     """Evidence rows of the multi-station validation (written by validar-estaciones)."""
     with open(ruta, newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))

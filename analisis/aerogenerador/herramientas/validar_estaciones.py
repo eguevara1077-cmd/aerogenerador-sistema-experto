@@ -1,7 +1,7 @@
 """
 Multi-station validation of the engine against MEASURED wind (NOAA ISD-Lite, 2022-2024).
 
-For each station that passes the coverage filter (datos/estaciones_validacion.csv):
+For each station that passes the coverage filter (datos/estaciones_noaa.csv):
   1. Reanalysis bias: measured 10 m mean vs ERA5 (same years, 10 m) and NASA POWER (10 m).
   2. Weibull shape: measured k vs ERA5 hourly k.
   3. Interannual variability: coefficient of variation of the yearly means.
@@ -11,7 +11,7 @@ For each station that passes the coverage filter (datos/estaciones_validacion.cs
   5. Leave-one-out check of the uncertainty model (dominio/incertidumbre.py): how often the
      measured energy falls inside the predicted [P90, P10] range.
 
-Writes the evidence table datos/validacion_estaciones.csv. Requires internet (cached).
+Writes the evidence table datos/evidencia_validacion.csv. Requires internet (cached).
 
     python -m aerogenerador validar-estaciones
 """
@@ -28,7 +28,7 @@ ANIOS = (2022, 2023, 2024)
 # Real power curves spanning small to medium machines (the energy check is per curve).
 TURBINAS = ("Bergey Excel 10", "Distributed Wind DW20", "Northern Power NPS 100C-24", "Vestas V27")
 METODOS = ("k2", "ktesis", "kmedido", "kera5")
-DESTINO = rutas.DATOS / "validacion_estaciones.csv"
+DESTINO = rutas.DATOS / "evidencia_validacion.csv"
 COLUMNAS = ["usaf", "nombre", "region", "elev_m", "anios", "n_lecturas", "v_medido", "k_medido",
             "cv_interanual", "v_era5", "factor_era5", "k_era5", "v_power", "factor_power",
             "err_k2_pct", "err_ktesis_pct", "err_kmedido_pct", "err_kera5_pct"]
@@ -45,16 +45,12 @@ def error_energia_metodos(vs: list[float], k_medido: float, k_era5: float,
     ks = {"k2": 2.0, "ktesis": 0.94 * sqrt(v_media), "kmedido": k_medido, "kera5": k_era5}
     errores = {m: [] for m in METODOS}
     for tipo in turbinas:
-        archivo = curvas.CURVA_DE[tipo]
-        curva = curvas.cargar_curva(archivo)
-        nominal = next(r["SALIDA"] for r in locales.catalogo() if r["TIPO"] == tipo)
-        verdad = curvas.energia_anual_por_curva(vs, archivo)["energia_anual_kwh"] * 8760 / len(vs)
+        verdad = curvas.energia_anual_por_curva(vs, curvas.CURVA_DE[tipo])["energia_anual_kwh"] * 8760 / len(vs)
         if verdad <= 0:
             continue
+        energia = energia_weibull(tipo)
         for metodo, k in ks.items():
-            _, c = diseno_fisico.weibull_desde_media(v_media, k)
-            aep = diseno_fisico.aep_por_curva(curva, k, c, curvas.RHO_REF, nominal)["aep_kwh"]
-            errores[metodo].append((aep / verdad - 1) * 100)
+            errores[metodo].append((energia(v_media, k) / verdad - 1) * 100)
     return {m: _media(e) if e else float("nan") for m, e in errores.items()}
 
 
@@ -78,15 +74,25 @@ def validar_estacion(estacion: dict, por_anio: dict[int, list[float]], era5: dic
 
 
 def energia_weibull(tipo: str):
-    """energia(v_mean, k) -> annual kWh of a catalog turbine with a real power curve
-    (Weibull wind, same density basis as the hourly truth)."""
-    curva = curvas.cargar_curva(curvas.CURVA_DE[tipo])
-    nominal = next(r["SALIDA"] for r in locales.catalogo() if r["TIPO"] == tipo)
+    """energia(v_mean, k) of a catalog turbine, through the SAME function the CLI and the web
+    use (diseno_fisico.funcion_energia), at the density of the hourly truth (rho_ref)."""
+    ag = next(r for r in locales.catalogo() if r["TIPO"] == tipo)
+    return diseno_fisico.funcion_energia(ag, curvas.RHO_REF)
 
-    def energia(v, k):
-        _, c = diseno_fisico.weibull_desde_media(v, k)
-        return diseno_fisico.aep_por_curva(curva, k, c, curvas.RHO_REF, nominal)["aep_kwh"]
-    return energia
+
+def anios_sin_cobertura(lecturas_por_anio: dict[int, list]) -> list[int]:
+    """Years that fail the coverage filter (estaciones_noaa.pasa_filtro): a degraded year
+    (3-hourly, daytime-only or empty) would bias the calibration."""
+    return [anio for anio, lecturas in sorted(lecturas_por_anio.items())
+            if not estaciones_noaa.pasa_filtro(lecturas, anio)]
+
+
+def estaciones_faltantes(filas: list[dict], esperadas: list[str]) -> list[str]:
+    """Expected stations missing from a run. The evidence table is the single calibration
+    source, so it is only rewritten when none is missing (a run that lost, e.g., both coast
+    stations would remove the coast calibration and break every coastal estimate)."""
+    obtenidas = {f["usaf"] for f in filas}
+    return [u for u in esperadas if u not in obtenidas]
 
 
 def verificacion_cruzada(filas: list[dict], series: dict[str, list[float]],
@@ -132,18 +138,28 @@ def escribir_csv(filas: list[dict], destino=DESTINO):
 def main(argv=None):
     p = argparse.ArgumentParser(prog="aerogenerador validar-estaciones",
                                 description="Valida el motor contra viento medido (NOAA ISD-Lite) en varias estaciones.")
-    p.add_argument("--sin-csv", action="store_true", help="no reescribe datos/validacion_estaciones.csv")
+    p.add_argument("--sin-csv", action="store_true", help="no reescribe datos/evidencia_validacion.csv")
     a = p.parse_args(argv)
     filas, series = [], {}
-    for e in estaciones_noaa.estaciones_validacion():
+    estaciones = estaciones_noaa.estaciones_validacion()
+    for e in estaciones:
         print(f"  {e['nombre']}: descargando medicion NOAA, ERA5 y NASA POWER...", flush=True)
         try:
-            por_anio = {anio: [v for _, v in estaciones_noaa.lecturas_anio(e["usaf"], e["wban"], anio)]
-                        for anio in ANIOS}
+            lecturas = {anio: estaciones_noaa.lecturas_anio(e["usaf"], e["wban"], anio) for anio in ANIOS}
+        except Exception as ex:
+            print(f"    no se pudo descargar la medicion NOAA ({ex}); se omite")
+            continue
+        sin_cobertura = anios_sin_cobertura(lecturas)
+        if sin_cobertura:
+            print(f"    cobertura insuficiente en {sin_cobertura} (filtro: mitad de las horas y "
+                  f">= {estaciones_noaa.HORAS_DISTINTAS_MIN} horas UTC distintas); se omite")
+            continue
+        por_anio = {anio: [v for _, v in lecturas[anio]] for anio in ANIOS}
+        try:
             era5 = clima_sitio.fuente_era5(e["lat"], e["lon"], 10.0, ANIOS[0], ANIOS[-1])
             power = clima_sitio.fuente_power(e["lat"], e["lon"], 10.0)
         except Exception as ex:
-            print(f"    no se pudo descargar ({ex}); se omite")
+            print(f"    no se pudo consultar ERA5 / NASA POWER ({ex}); se omite")
             continue
         filas.append(validar_estacion(e, por_anio, era5, power))
         series[e["usaf"]] = [v for anio in ANIOS for v in por_anio[anio]]
@@ -179,6 +195,11 @@ def main(argv=None):
         print(f"  energia real dentro de [P90, P10]: {dentro}/{len(casos)}")
         print(f"  error del P50: mediana {statistics.median(errores) * 100:+.0f} %  "
               f"[{min(errores) * 100:+.0f} %, {max(errores) * 100:+.0f} %]")
+    faltan = estaciones_faltantes(filas, [e["usaf"] for e in estaciones])
+    if faltan:
+        print(f"\nNo se reescribe {DESTINO.relative_to(rutas.RAIZ)}: faltan las estaciones {faltan}. "
+              "La calibracion vigente se conserva; vuelve a intentarlo.")
+        return 1
     if not a.sin_csv:
         escribir_csv(filas)
         print(f"\nEvidencia guardada en {DESTINO.relative_to(rutas.RAIZ)}")

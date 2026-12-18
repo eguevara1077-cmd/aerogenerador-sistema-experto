@@ -277,7 +277,7 @@ function disenarPorPotencia(vMedia, tempC, alturaM, pObjetivoKw, opts = {}) {
 
 // ---------- Uncertainty: P90 / P50 / P10 (port of aerogenerador/dominio/incertidumbre.py) ----------
 // Calibrated with measured wind at several stations; CALIBRACION comes from datos.js, generated
-// from datos/validacion_estaciones.csv, so both engines use the same factors, k and spreads.
+// from datos/evidencia_validacion.csv, so both engines use the same factors, k and spreads.
 function regionDe(alturaM) {
   return alturaM >= CALIBRACION.altitud_sierra_m ? "sierra" : "costa";
 }

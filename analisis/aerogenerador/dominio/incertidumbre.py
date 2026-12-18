@@ -1,6 +1,6 @@
 """
 Energy uncertainty: P90 / P50 / P10, calibrated with measured wind at several stations
-(herramientas/validar_estaciones.py -> datos/validacion_estaciones.csv).
+(herramientas/validar_estaciones.py -> datos/evidencia_validacion.csv).
 
 Validation findings that drive the model (5 Ecuador stations, NOAA ISD 2022-2024):
   - ERA5 underestimates the measured 10 m wind at every station, more in the highlands
@@ -77,7 +77,7 @@ def calibrar(filas: list[dict]) -> Calibracion:
 
 @lru_cache(maxsize=None)
 def calibracion() -> Calibracion:
-    """Calibration read once from datos/validacion_estaciones.csv."""
+    """Calibration read once from datos/evidencia_validacion.csv."""
     return calibrar(locales.leer_validacion())
 
 

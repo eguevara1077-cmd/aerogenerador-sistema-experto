@@ -87,7 +87,7 @@ def _sitios() -> list[dict]:
 
 
 def _calibracion() -> dict:
-    """Uncertainty calibration (dominio/incertidumbre.py, from datos/validacion_estaciones.csv),
+    """Uncertainty calibration (dominio/incertidumbre.py, from datos/evidencia_validacion.csv),
     so the web applies exactly the same correction factors, k and spreads as Python."""
     c = incertidumbre.calibracion()
     return {"factor_era5": c.factor_era5, "n_region": c.n_region, "sigma_ln_factor": c.sigma_ln_factor,

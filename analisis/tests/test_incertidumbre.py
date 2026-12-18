@@ -1,6 +1,6 @@
 """
 Tests for the energy uncertainty model (dominio/incertidumbre.py) and its calibration from the
-multi-station evidence table (datos/validacion_estaciones.csv).
+multi-station evidence table (datos/evidencia_validacion.csv).
 """
 import statistics
 import unittest

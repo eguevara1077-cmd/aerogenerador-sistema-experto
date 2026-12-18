@@ -152,6 +152,8 @@ def cmd_clima(argv):
 
 
 def _en_ecuador_continental(lat, lon):
+    # Bounding box of mainland Ecuador (Galapagos excluded), where the 5 calibration stations
+    # are; only used to warn that the calibration may not apply elsewhere.
     return -5.1 <= lat <= 1.5 and -81.1 <= lon <= -75.1
 
 

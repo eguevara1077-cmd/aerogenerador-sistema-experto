@@ -65,6 +65,23 @@ class TestDescargaConCache(unittest.TestCase):
         self.assertEqual(a, b)
         self.assertEqual(len(a), 4)
 
+    def test_cache_corrupta_se_descarga_de_nuevo(self):
+        # An interrupted earlier download left a truncated file: it must be replaced, not kept.
+        (self.cache / "841170-99999-2023.gz").write_bytes(gzip.compress(MUESTRA.encode())[:20])
+        respuesta = mock.MagicMock()
+        respuesta.__enter__.return_value.read.return_value = gzip.compress(MUESTRA.encode())
+        with mock.patch.object(N.urllib.request, "urlopen", return_value=respuesta) as abrir:
+            lecturas = N.lecturas_anio("841170", "99999", 2023, cache=self.cache)
+        self.assertEqual(abrir.call_count, 1)
+        self.assertEqual(len(lecturas), 4)
+        self.assertEqual(gzip.decompress((self.cache / "841170-99999-2023.gz").read_bytes()).decode(), MUESTRA)
+
+    def test_descarga_fallida_no_deja_archivo(self):
+        with mock.patch.object(N.urllib.request, "urlopen", side_effect=TimeoutError("lento")):
+            with self.assertRaises(TimeoutError):
+                N.lecturas_anio("841170", "99999", 2023, cache=self.cache)
+        self.assertEqual(list(self.cache.iterdir()), [])
+
     def test_estaciones_de_validacion(self):
         est = N.estaciones_validacion()
         self.assertEqual({e["usaf"] for e in est}, {"840725", "842030", "841170", "841230", "842390"})

@@ -102,7 +102,7 @@ python -m aerogenerador validar-estaciones   # viento medido NOAA en 5 estacione
 ```
 
 Compara el viento **medido** (2022-2024) de Quito, Latacunga, Cuenca, Guayaquil y Manta con ERA5
-y NASA POWER, y guarda la evidencia en `datos/validacion_estaciones.csv`. Resultado: **ERA5
+y NASA POWER, y guarda la evidencia en `datos/evidencia_validacion.csv`. Resultado: **ERA5
 subestima siempre** (sierra ×1,75, costa ×1,38), NASA POWER no tiene un sesgo consistente y el
 k medido es ~1,5 en la sierra (Rayleigh k = 2 subestimaba la energía 21-52 %).
 

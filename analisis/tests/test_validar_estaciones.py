@@ -100,6 +100,21 @@ class TestVerificacionCruzada(unittest.TestCase):
         self.assertEqual(V.verificacion_cruzada(filas, {"1": vs, "2": vs}), [])
 
 
+class TestEscrituraSegura(unittest.TestCase):
+    """The evidence table is the single calibration source: a partial run must never replace it."""
+
+    def test_solo_escribe_si_estan_todas_las_estaciones(self):
+        esperadas = ["1", "2", "3"]
+        self.assertEqual(V.estaciones_faltantes([{"usaf": u} for u in esperadas], esperadas), [])
+        self.assertEqual(V.estaciones_faltantes([{"usaf": "1"}, {"usaf": "3"}], esperadas), ["2"])
+
+    def test_anios_sin_cobertura_suficiente(self):
+        completo = [((2023, 1, 1 + d % 28, h), 3.0) for d in range(365) for h in range(24)]
+        sinoptico = [((2022, 1, 1 + d % 28, h), 3.0) for d in range(365) for h in (0, 6, 12, 18)]
+        self.assertEqual(V.anios_sin_cobertura({2022: sinoptico, 2023: completo}), [2022])
+        self.assertEqual(V.anios_sin_cobertura({2023: completo, 2024: []}), [2024])
+
+
 class TestComando(unittest.TestCase):
     def test_registrado_en_la_cli(self):
         self.assertIn("validar-estaciones", cli.COMANDOS)
