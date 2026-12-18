@@ -6,9 +6,10 @@ un modelo real (Claude de Anthropic u OpenAI-compatible). El LLM solo hace UNA c
 entender la pregunta en espanol libre y devolver un JSON con los parametros. La fisica
 la sigue haciendo tu motor de reglas (capa simbolica), que es la que no puede inventar.
 
-TRES FORMAS DE USARLO (en orden de preferencia del codigo):
+TRES FORMAS DE USARLO. La recomendada es Claude (B). Si OLLAMA_MODEL esta definido,
+el codigo usa Ollama primero, porque definirlo es una eleccion explicita del usuario.
 
-  A) OLLAMA LOCAL  (GRATIS, sin clave, privado, sin internet)  <-- recomendado
+  A) OLLAMA LOCAL  (gratis, sin clave, privado, sin internet)
      1. Instala Ollama desde https://ollama.com
      2. Descarga un modelo (en una terminal):   ollama pull llama3.1
         (alternativas ligeras:  ollama pull qwen2.5:3b   o   ollama pull gemma2:2b)
@@ -20,7 +21,7 @@ TRES FORMAS DE USARLO (en orden de preferencia del codigo):
            python neuro_simbolico.py
      (host por defecto http://localhost:11434; cambialo con OLLAMA_HOST si hace falta)
 
-  B) API Anthropic (Claude):  $env:ANTHROPIC_API_KEY = "sk-ant-..."  (de pago)
+  B) API Anthropic (Claude):  $env:ANTHROPIC_API_KEY = "sk-ant-..."  (de pago)  <-- recomendado
   C) API OpenAI:              $env:OPENAI_API_KEY = "sk-..."         (de pago)
 
 Si no hay nada configurado, neuro_simbolico.py usa la capa simulada (fallback, gratis).

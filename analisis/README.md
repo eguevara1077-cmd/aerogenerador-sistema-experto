@@ -16,10 +16,11 @@ viento (Weibull/Rayleigh), potencia y energía anual, y recomienda un aerogenera
 ## Requisitos
 
 - **Python 3.10+** (solo biblioteca estándar; no hace falta `pip install`).
-- *(Opcional)* una **clave de LLM** para el asistente en lenguaje natural: `ANTHROPIC_API_KEY`
-  (Claude) u `OPENAI_API_KEY` (OpenAI), o bien **Ollama** local (https://ollama.com →
-  `ollama pull qwen2.5:3b`). Sin ninguna, el asistente usa una capa simulada.
-- *(Opcional)* **Node.js** solo si quieres validar el JavaScript (`node --check`).
+- *(Opcional)* un **LLM** para el asistente en lenguaje natural. Recomendado: **Claude**, con
+  `ANTHROPIC_API_KEY`. Alternativas: `OPENAI_API_KEY` (OpenAI) u **Ollama** local, gratis y sin
+  clave (https://ollama.com → `ollama pull qwen2.5:3b` y `OLLAMA_MODEL`). Sin ninguno, el
+  asistente usa una capa simulada.
+- *(Opcional)* **Node.js** para la prueba de paridad Python↔JavaScript (`test_paridad_js.py`).
 - *(Opcional)* **rasterio** (`pip install rasterio`) solo para `clima_gwa.py` (Global Wind Atlas).
 
 ---
@@ -123,8 +124,10 @@ $env:OLLAMA_MODEL = "qwen2.5:3b"
 python neuro_simbolico.py
 ```
 
-Prioridad de la capa neuronal: **Ollama local** → **Anthropic** (`ANTHROPIC_API_KEY`) →
-**OpenAI** (`OPENAI_API_KEY`) → capa simulada (fallback, sin configurar nada). La física siempre
+Qué LLM se usa: si defines `OLLAMA_MODEL`, se usa Ollama (es una elección explícita); si no,
+**Anthropic** (`ANTHROPIC_API_KEY`) → **OpenAI** (`OPENAI_API_KEY`) → capa simulada (fallback,
+sin configurar nada). La respuesta del modelo se valida (tipos y rangos físicos) antes de llegar
+al motor. La física siempre
 la hace el motor de reglas: el modelo entiende la pregunta pero **no inventa** los números.
 El modelo Anthropic por defecto es `claude-haiku-5-5` (ligero y económico).
 
@@ -148,6 +151,10 @@ python servidor_web.py 8000
 El chat del navegador usa el mismo LLM que `neuro_simbolico.py` (Claude si `ANTHROPIC_API_KEY`
 está configurada). Si el servidor no tiene LLM, el chat cae a un analizador local simple.
 
+El servidor solo escucha en `127.0.0.1` y solo atiende el API a páginas servidas por él mismo:
+rechaza otros `Host`/`Origin`, peticiones que no sean `application/json` y cuerpos de más de
+8 KB. Así ninguna otra página abierta en el navegador puede gastar tu clave de API.
+
 Escribe el **nombre de un sitio** (p. ej. *La Paz*, *Madrid*) y el botón **"Resolver altitud"** la
 rellena: primero con un gazetteer local instantáneo y, si no, con el LLM. La altura siempre es
 editable.
@@ -156,15 +163,22 @@ editable.
 
 ## Pruebas
 
-Batería de regresión del motor (16 pruebas, sin dependencias):
+57 pruebas, sin dependencias fuera de la biblioteca estándar:
 
 ```bash
 cd analisis
-python -m unittest test_motor -v
+python -m unittest -v          # descubre y ejecuta todos los test_*.py
 ```
 
-Fija valores ya verificados (densidad, Weibull, potencia, selección de turbina, AEP, simulador) e
-invariantes físicos (densidad decrece con la altitud; potencia crece con el cubo del viento).
+| Archivo | Qué fija |
+|---|---|
+| `test_motor.py` | Valores ya verificados (densidad, Weibull, potencia, selección de turbina, AEP, simulador) e invariantes físicos. |
+| `test_diseno_fisico.py` | Ruta por rotor / potencia objetivo, incluido Villonaco. |
+| `test_paridad_js.py` | Que `web/motor.js` y `web/datos.js` den **los mismos números** que el motor Python. Requiere **Node.js**; sin él, se omite. |
+| `test_servidor_web.py` | Protección del servidor puente y validación de la respuesta del LLM (sin red ni clave). |
+
+Si cambias una fórmula en Python, cámbiala también en `web/motor.js`: `test_paridad_js.py` falla
+si las dos versiones se separan.
 
 ---
 
@@ -181,7 +195,7 @@ analisis/
 ├── clima_sitio.py             Sitio por coordenadas: altitud + viento/temp de 2 fuentes (ERA5 + NASA POWER)
 ├── validar_miraval.py         Retro-validación de los reanalisis contra la medición real de Miraval
 ├── clima_gwa.py               Global Wind Atlas 250 m por punto (opcional: requiere rasterio)
-├── test_motor.py              Pruebas automatizadas
+├── test_*.py                  Pruebas automatizadas (motor, diseño físico, paridad JS, servidor)
 ├── datos/                     Catálogo, tabla de densidad, datos reales Miraval, curvas de potencia
 ├── tesis_texto/               Cuerpo de la tesis (cap. 1-4) transcrito a Markdown desde los .doc
 └── web/                       Interfaz web (index.html, app.js, motor.js, datos.js, servir.bat)

@@ -67,7 +67,9 @@ servir.bat                          # abre http://localhost:8000 con el asistent
 
 ## Estado
 
-- **29 pruebas** automatizadas en verde (motor físico + diseño por rotor/potencia).
+- **57 pruebas** automatizadas en verde: motor físico, diseño por rotor/potencia, **paridad
+  Python↔JavaScript** (la web da los mismos números que la CLI) y protección del servidor puente.
+  Ejecutar: `cd analisis && python -m unittest`.
 - Sin dependencias obligatorias fuera de la biblioteca estándar de Python 3.10+.
 
 ## Licencia
