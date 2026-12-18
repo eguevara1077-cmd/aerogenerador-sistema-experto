@@ -124,7 +124,7 @@ class TestClimaConIncertidumbre(unittest.TestCase):
         self.assertIn("[NASA POWER ~25a]", out)
         self.assertIn(f"Viento corregido (ERA5 x {corr['factor']:.2f}, region sierra", out)
         self.assertIn(f"{2.0 * corr['factor']:.2f} m/s", out)
-        self.assertIn("k de Weibull regional: 1.49", out)
+        self.assertIn(f"k de Weibull regional: {I.k_regional(2550)[0]:.2f}", out)
         for p in ("P90", "P50", "P10"):
             self.assertIn(p, out)
         self.assertIn("calibrados con 5 estaciones medidas de Ecuador", out)
@@ -136,7 +136,7 @@ class TestClimaConIncertidumbre(unittest.TestCase):
         codigo, out = self._clima("-2.15", "-79.88", sitio=_sitio_simulado(-2.15, -79.88, 10, 3.0, 3.5))
         self.assertEqual(codigo, 0)
         self.assertIn(f"Viento corregido (ERA5 x {corr['factor']:.2f}, region costa", out)
-        self.assertIn("k de Weibull regional: 2.25", out)
+        self.assertIn(f"k de Weibull regional: {I.k_regional(10)[0]:.2f}", out)
 
     def test_fuera_de_ecuador_avisa(self):
         codigo, out = self._clima("-53.16", "-70.92", "50", sitio=_sitio_simulado(-53.16, -70.92, 55, 8.0, 9.5, 50.0))

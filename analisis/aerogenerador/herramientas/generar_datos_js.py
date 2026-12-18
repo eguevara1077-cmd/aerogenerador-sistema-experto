@@ -91,7 +91,8 @@ def _calibracion() -> dict:
     so the web applies exactly the same correction factors, k and spreads as Python."""
     c = incertidumbre.calibracion()
     return {"factor_era5": c.factor_era5, "n_region": c.n_region, "sigma_ln_factor": c.sigma_ln_factor,
-            "k": c.k, "sigma_k": c.sigma_k, "t90": incertidumbre.t90(c.grados_libertad),
+            "k": c.k, "sigma_k": c.sigma_k,
+            "t90": {r: incertidumbre.t90(gl) for r, gl in c.grados_libertad.items()},
             "cv_interanual": c.cv_interanual, "n_estaciones": c.n_estaciones,
             "altitud_sierra_m": incertidumbre.ALTITUD_SIERRA_M, "sigma_curva": incertidumbre.SIGMA_CURVA,
             "sigma_medicion": incertidumbre.SIGMA_MEDICION, "z90": incertidumbre.Z90}

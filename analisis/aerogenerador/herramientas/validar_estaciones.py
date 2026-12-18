@@ -255,7 +255,8 @@ def main(argv=None):
         print()
         print("Verificacion cruzada del modelo de incertidumbre (calibra con las demas estaciones y")
         print("predice cada una desde ERA5 con factor y k regionales):")
-        print(f"  energia real dentro de [P90, P10]: {dentro}/{len(casos)}")
+        print(f"  energia real dentro de [P90, P10]: {dentro}/{len(casos)} "
+              f"({dentro / len(casos) * 100:.0f} %; es un rango del 80 %, lo esperado es ~80 %)")
         print(f"  error del P50: mediana {statistics.median(errores) * 100:+.0f} %  "
               f"[{min(errores) * 100:+.0f} %, {max(errores) * 100:+.0f} %]")
     escribir, codigo, mensaje = decidir_escritura(

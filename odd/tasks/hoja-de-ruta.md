@@ -24,8 +24,8 @@ Branch: `feat/hoja-de-ruta`. Test runner: `cd analisis && python -m unittest`; w
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1-S3 | inline | done | (method commit) |
-| T2 | S4 | inline | pending | |
-| T3 | S5 | inline | pending | |
+| T2 | S4 | inline | done | (recalibration commit) |
+| T3 | S5 | inline | done | (web CI commit) |
 
 Route evidence: T2 depends on T1; T3 independent but small; single writer, inline.
 
@@ -35,3 +35,9 @@ Route evidence: T2 depends on T1; T3 independent but small; single writer, inlin
   Per-hour coverage 2022-2024: Quito 91-96 %, Guayaquil 89-92 %, Manta 73-74 %, Latacunga
   10-27 %, Cuenca 92 % (2022) / 8 % / 1 %. Sampling bias of the simple mean: Latacunga +13.5 %,
   Cuenca +10.2 %, others < 1 % -> the sierra ERA5 factor (1.75) was inflated.
+- L3: Recalibrated (hour-balanced): sierra factor 1.63, coast 1.37; k sierra 1.38, coast 2.24.
+  LOO with pooled spread fell to 12/20 (coast ranges too narrow, coast heterogeneous); rule
+  ">= 3 stations for own spread, else spread of all stations" -> 16/20 = nominal 80 % of [P90, P10];
+  misses are all Manta (factor below every other station). Earlier 20/20 was partly the bias.
+- L4: Web test in CI (headless Chrome, external requests blocked): 11/11 locally x3; detects a
+  simulated XSS regression. Single engine (Pyodide) remains deferred.
