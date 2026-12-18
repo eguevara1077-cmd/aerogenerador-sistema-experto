@@ -45,6 +45,7 @@ class TestComandos(unittest.TestCase):
         self.assertIn("datos reales 1999", out)
         self.assertIn("29535.0", out)
         self.assertIn("Potencia nominal       : 5.00 kW", out)
+        self.assertIn("Potencia del experto   : 7.16 kW (comercial, reglas Rango1..51)", out)
 
     def test_simular_otra_estacion(self):
         codigo, out = ejecutar("simular", str(rutas.DATOS / "estacion_ejemplo.csv"), "2000")

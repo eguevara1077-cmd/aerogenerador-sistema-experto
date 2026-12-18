@@ -13,7 +13,7 @@ Las unicas diferencias con el original:
 Los datos de referencia (tabla de densidad, catalogo) se pueden inyectar como
 argumento; si no se pasan, se leen una sola vez desde datos.locales.
 """
-from math import sqrt, exp, gamma
+from math import sqrt, exp, fsum, gamma
 
 from ..datos import locales
 
@@ -88,10 +88,12 @@ def k_desde_datos(velocidades) -> float | None:
     vs = [v for v in velocidades if v is not None and 0 <= v <= 40]
     if len(vs) < 10:
         return None
-    media = sum(vs) / len(vs)
+    # math.fsum is correctly rounded: the same K on every Python version and in any order
+    # (builtin sum() rounds differently since 3.12, and web/datos.js embeds this value).
+    media = fsum(vs) / len(vs)
     if media <= 0:
         return None
-    var = sum((v - media) ** 2 for v in vs) / len(vs)
+    var = fsum((v - media) ** 2 for v in vs) / len(vs)
     sigma = sqrt(var)
     if sigma <= 0:
         return None

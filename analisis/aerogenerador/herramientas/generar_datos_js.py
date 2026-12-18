@@ -18,6 +18,7 @@ Usage (from the analisis folder):
 import argparse
 import csv
 import json
+from math import fsum
 
 from .. import rutas
 from ..datos import locales
@@ -54,7 +55,7 @@ def _meses_medidos(por_mes: dict) -> list[dict]:
         hist = [0] * N_BINS
         for v in vs:
             hist[min(int(v / ANCHO_BIN), N_BINS - 1)] += 1
-        meses.append({"mes": mes, "v": round(sum(vs) / len(vs), 2) if vs else 0.0,
+        meses.append({"mes": mes, "v": round(fsum(vs) / len(vs), 2) if vs else 0.0,
                       "horas": sum(1 for v in vs if CUT_IN <= v <= CUT_OUT), "hist": hist})
     return meses
 
@@ -70,8 +71,8 @@ def _sitios() -> list[dict]:
                 por_mes.pop("_descartadas", None)
                 todas = [r for m in locales.MESES for r in por_mes[m]]
                 temps = [r["t"] for r in todas if r["t"] is not None]
-                s["v_anual"] = round(sum(r["v"] for r in todas) / len(todas), 2)
-                s["temp"] = round(sum(temps) / len(temps), 1)
+                s["v_anual"] = round(fsum(r["v"] for r in todas) / len(todas), 2)
+                s["temp"] = round(fsum(temps) / len(temps), 1)
                 s["altura"] = int(float(row["altura"]))
                 s["meses"] = _meses_medidos(por_mes)
                 # Weibull K from the real dispersion, the same estimate dominio.simulador uses

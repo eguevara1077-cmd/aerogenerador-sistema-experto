@@ -67,10 +67,12 @@ const pick = r => ({metodo: r.metodo, aep_kwh: r.aep_kwh, factor_planta: r.facto
 out.rotor_cp = C.rotor_cp.map(([v, t, a, d, kw]) => pick(disenarPorRotor(v, t, a, d, kw)));
 out.villonaco = pick(disenarPorRotor(12.7, 11, 2700, 70, 1500,
   {curva: CURVAS["GW70/1500"], perdidas: 0.18, nTurbinas: 11}));
-const sim = simular(SITIOS.find(s => s.real));
-out.simulador = {tipo: sim.modelo.tipo, potencia: sim.potencia_nominal, K: sim.diseno.K,
-                 horas: sim.meses.map(m => m.horas), energia: sim.meses.map(m => m.energia),
-                 anual: sim.energia_anual};
+try {  // isolated: a failure here must only fail test_simulador_miraval
+  const sim = simular(SITIOS.find(s => s.real));
+  out.simulador = {tipo: sim.modelo.tipo, potencia: sim.potencia_nominal, K: sim.diseno.K,
+                   horas: sim.meses.map(m => m.horas), energia: sim.meses.map(m => m.energia),
+                   anual: sim.energia_anual};
+} catch (e) { out.simulador = {error: String(e)}; }
 out.potencia = C.potencia.map(([v, t, a, p]) => pick(disenarPorPotencia(v, t, a, p, {perdidas: 0.1})));
 process.stdout.write(JSON.stringify(out));
 """
@@ -175,6 +177,7 @@ class TestParidadJS(unittest.TestCase):
         # Same station, same recommended turbine, same useful hours and energy in both engines.
         r = S.simular()
         js = self.js["simulador"]
+        self.assertNotIn("error", js, js.get("error"))
         self.assertEqual(r["aerogenerador"]["TIPO"], js["tipo"])
         self.assertEqual(r["potencia_nominal_kw"], js["potencia"])
         self.assertCerca(r["K"], js["K"], "K de Weibull estimado de los datos")
