@@ -19,16 +19,16 @@ jobs:
       run:
         working-directory: analisis
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
 
       # Node.js runs the Python <-> JavaScript parity tests (tests/test_paridad_js.py).
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "24"
 
       - name: Sintaxis del JavaScript de la web
         run: node --check web/motor.js && node --check web/app.js && node --check web/datos.js
