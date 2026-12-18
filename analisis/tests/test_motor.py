@@ -12,6 +12,7 @@ o una curva), actualiza el golden correspondiente con una nota del motivo.
 """
 import unittest
 
+from aerogenerador.datos import locales
 from aerogenerador.dominio import curvas as CP
 from aerogenerador.dominio import experto as E
 from aerogenerador.dominio import simulador as S
@@ -124,6 +125,38 @@ class TestCurvaPotencia(unittest.TestCase):
         self.assertGreater(aep_mar, aep_altura)
         # el factor de correccion es proporcional a la densidad
         self.assertAlmostEqual(aep_altura / aep_mar, 0.915 / 1.225, places=2)
+
+
+class TestSobreestimacionMetodoOriginal(unittest.TestCase):
+    """Pins the factor quoted in the docs: nominal x useful hours vs real power curve,
+    with the Miraval 1999 hourly readings."""
+
+    @classmethod
+    def setUpClass(cls):
+        por_mes = S.cargar_lecturas()
+        por_mes.pop("_descartadas", None)
+        cls.vs = [r["v"] for m in S.MESES for r in por_mes[m]]
+        horas = sum(1 for v in cls.vs if 3 <= v <= 25)
+        nominal = {r["TIPO"]: r["SALIDA"] for r in locales.catalogo()}
+        rho = E.densidad(13.7, 2500)
+        cls.factores = {}
+        for modelo, archivo in CP.CURVA_DE.items():
+            teorico = nominal[modelo] * horas
+            snm = CP.energia_anual_por_curva(cls.vs, archivo)["energia_anual_kwh"]
+            alt = CP.energia_anual_por_curva(cls.vs, archivo, rho)["energia_anual_kwh"]
+            cls.factores[modelo] = (teorico / snm, teorico / alt)
+
+    def test_frente_a_curva_nivel_del_mar_3x_a_5x(self):
+        resto = {m: f for m, f in self.factores.items() if m != "SWIFT"}
+        self.assertGreaterEqual(min(f[0] for f in resto.values()), 2.9)
+        self.assertLessEqual(max(f[0] for f in resto.values()), 5.2)
+        self.assertAlmostEqual(self.factores["SWIFT"][0], 7.9, delta=0.1)
+
+    def test_con_correccion_por_altitud_4x_a_7x(self):
+        resto = {m: f for m, f in self.factores.items() if m != "SWIFT"}
+        self.assertGreaterEqual(min(f[1] for f in resto.values()), 3.9)
+        self.assertLessEqual(max(f[1] for f in resto.values()), 7.0)
+        self.assertAlmostEqual(self.factores["SWIFT"][1], 10.6, delta=0.1)
 
 
 class TestSimulador(unittest.TestCase):

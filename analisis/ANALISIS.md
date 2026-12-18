@@ -282,9 +282,11 @@ interpolada de la curva para la velocidad medida. Resultado con los datos reales
 | Distributed Wind DW20 | 20 kW | 118.140 | 40.012 | **29.893** | 17,1 % |
 | Northern Power 95 | 95 kW | 561.165 | 170.506 | **127.386** | 15,3 % |
 | Vestas V27 | 225 kW | 1.329.075 | 259.677 | **194.005** | 9,8 % |
+| GW70/1500 | 1.500 kW | 8.860.500 | 2.595.852 | **1.939.366** | 14,8 % |
+| Vestas V150-4.0MW | 4.000 kW | 23.628.000 | 7.294.119 | **5.449.451** | 15,6 % |
 
 **Conclusión clave:** el método original (potencia nominal × horas hábiles) **sobreestima la
-energía real entre 3,3× y 5,1×**, porque una turbina solo entrega su potencia nominal cerca
+energía real entre 3× y 5× frente a la curva a nivel del mar, y entre 4× y 7× con la corrección por altitud de Miraval** (hasta 8× y 11× en la microturbina SWIFT), porque una turbina solo entrega su potencia nominal cerca
 de la velocidad nominal, no en todo el rango útil. La curva de potencia real es el método
 correcto. La interfaz web muestra ambas estimaciones lado a lado cuando el modelo tiene
 curva (barras verde=teórico, naranja=curva real), y el motor JS reproduce el AEP de Python

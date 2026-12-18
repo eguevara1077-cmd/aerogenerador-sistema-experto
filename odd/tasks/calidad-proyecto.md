@@ -32,7 +32,7 @@ Test runner: `cd analisis && python -m unittest` (stdlib unittest; Node.js for J
 | T3 | S6, S7 | inline | done | (refactor commit) |
 | T4 | S8 | inline | done | (generator commit) |
 | T5 | S9 | inline | done | (ci commit) |
-| T6 | S10, S7 docs | inline | pending | |
+| T6 | S10, S7 docs | inline | done | (docs commit) |
 
 Route evidence: single writer, sequential units sharing the same files (imports, docs), so no
 parallel-writer reason; all inline.
@@ -42,3 +42,9 @@ parallel-writer reason; all inline.
   then "realiza lo que me estas indicando".
 - L2 (2026-12-17): "realiza todo lo necesario para que el proyecto quede optimo"
 - L3: Independent verifier on d80f7d8: no blockers; notes listed in S5.
+- L4: T3 differential check: experto, simular (Miraval + example station), curvas, villonaco,
+  asistente, traza and poc outputs are byte-identical before/after the restructure.
+- L5: T4 regenerated datos.js is semantically identical (DENSID only reordered).
+- L6: S10 measured factors (Miraval 1999): nominal x hours vs curve = 2.95-5.1x at sea level and
+  3.95-6.9x with altitude correction; SWIFT outlier 7.9x / 10.6x. Pinned in tests/test_motor.py.
+- L7: Closed. 86 tests green. Push/PR remain the user's decision.

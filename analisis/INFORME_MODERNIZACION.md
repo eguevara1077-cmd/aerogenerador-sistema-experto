@@ -143,7 +143,7 @@ escalado IEC 61400-12 [3] simplificado `P_sitio = P_curva × (ρ_sitio / 1,225)`
 **factor de planta** = AEP / (nominal × 8760 h).
 
 **Conclusión clave:** el método original (*potencia nominal × horas hábiles*) **sobreestima la
-energía real entre 3× y 5×**, porque una turbina solo entrega su potencia nominal cerca de la
+energía real entre 3× y 5× frente a la curva a nivel del mar, y entre 4× y 7× con la corrección por altitud de Miraval** (hasta 8× y 11× en la microturbina SWIFT), porque una turbina solo entrega su potencia nominal cerca de la
 velocidad nominal, no en todo el rango útil. La curva de potencia real es el método correcto, y
 la herramienta muestra ambas estimaciones lado a lado para hacer visible esa diferencia.
 
@@ -238,7 +238,8 @@ de lenguaje de forma confiable.
 2. **Tabla `curpot` vacía explicada y cerrada:** se documentó por qué el original solo estimaba
    con potencia nominal y se incorporó el método por curva real.
 3. **Sobreestimación cuantificada:** el método nominal × horas sobreestima la energía real entre
-   3× y 5×; la herramienta ahora lo muestra explícitamente.
+   3× y 5× frente a la curva a nivel del mar y entre 4× y 7× con la corrección por altitud;
+   la herramienta ahora lo muestra explícitamente.
 4. **Dependencia de Imbabura eliminada del cálculo:** el motor sirve para cualquier sitio.
 
 ---
