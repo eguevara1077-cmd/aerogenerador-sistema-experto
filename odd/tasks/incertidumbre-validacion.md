@@ -43,7 +43,7 @@ Test runner: `cd analisis && python -m unittest` (stdlib; network-free tests wit
 | T2 | S2-S4, S6 (validation) | inline | done | (validation commit) |
 | T3 | S5 (domain model + calibration) | inline | done | (model commit) |
 | T4 | S6 CLI clima | inline | done | (clima commit) |
-| T4b | S6 web + parity | inline | pending | |
+| T4b | S6 web + parity | inline | done | (web commit) |
 | T5 | S7 | inline | pending | |
 
 Route evidence: sequential units that depend on each other (T2 needs T1, T3 calibrates from T2),
@@ -69,3 +69,8 @@ so no parallel-writer reason; all inline.
   REGIONAL factor (sierra 1.75 / costa 1.38, geometric means) + pooled log spread x sqrt(1+1/n) +
   Student t + energy at wind quantiles: 20/20, P50 median error +2 % [-55 %, +103 %]. Adopted;
   S5 amended accordingly (P90/P50/P10 instead of P75; regional factor instead of single median).
+- L7: Web: coordinates -> ERA5 x regional factor (Loja: raw 3.22 -> 5.65 m/s), synthetic histogram
+  Weibull with regional k, P90/P50/P10 shown; assistant (Python and web chat) uses regional k too
+  (Otavalo 5 m/s, Bergey 10: Python 12,383 kWh [6,986-19,491], web 12,388 [6,980-19,512]).
+  Utility-scale path (Villonaco) keeps k = 2: validated against real production (59 GWh), while
+  the regional k comes from low-wind airport stations (documented limit).

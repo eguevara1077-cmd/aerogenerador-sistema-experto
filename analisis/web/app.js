@@ -2,6 +2,9 @@
 "use strict";
 
 let sitioSel = SITIOS[0];
+// Where the mean wind in the form came from: "era5" (resolved by coordinates and corrected) or
+// "manual". It selects the wind uncertainty of the energy range (P90/P50/P10).
+let fuenteViento = {tipo: "manual", valor: null};
 let ultimoResultado = null;
 
 const $ = id => document.getElementById(id);
@@ -282,17 +285,24 @@ async function resolverCoordenadas() {
       const p10 = pp.WS10M.ANN, p50 = pp.WS50M.ANN; pT = pp.T2M.ANN;
       aP = Math.log(p50 / p10) / Math.log(5); pHub = p10 * Math.pow(HUB / 10, aP);
     } catch (_) { /* NASA POWER opcional: si falla, seguimos solo con ERA5 */ }
-    const vhub = pHub != null ? (eHub + pHub) / 2 : eHub;
+    // Validated estimate: ERA5 x regional factor (measured stations; NASA POWER has no
+    // consistent bias, so it is shown only as a reference).
+    const corr = correccionEra5(elev);
+    const vhub = eHub * corr.factor;
+    const v90 = vhub * Math.exp(-corr.t * corr.sigma_ln), v10 = vhub * Math.exp(corr.t * corr.sigma_ln);
     const temp = pT != null ? (eT + pT) / 2 : eT;
     $("altura").value = Math.round(elev);
     $("viento").value = vhub.toFixed(2);
     $("temp").value = temp.toFixed(1);
+    fuenteViento = {tipo: "era5", valor: $("viento").value};
     const linP = pHub != null
-      ? ` \u00b7 NASA POWER ${pHub.toFixed(2)} m/s (\u03b1=${aP.toFixed(2)}) \u00b7 rango ${Math.abs(eHub - pHub).toFixed(2)} m/s`
+      ? ` \u00b7 NASA POWER ${pHub.toFixed(2)} m/s (\u03b1=${aP.toFixed(2)}, solo referencia)`
       : " \u00b7 NASA POWER no disponible";
-    msg.innerHTML = `Altitud <b>${Math.round(elev)} m</b> \u00b7 viento a ${HUB} m: <b>${vhub.toFixed(2)} m/s</b> (media de 2 fuentes)` +
-      `<br><span style="color:var(--mut)">ERA5 ${ini}-${fin} ${eHub.toFixed(2)} m/s (\u03b1=${aE.toFixed(2)})${linP}. ` +
-      `Reanalisis de malla gruesa: tienden a subestimar en terreno complejo; edita si tienes medici\u00f3n local.</span>`;
+    msg.innerHTML = `Altitud <b>${Math.round(elev)} m</b> \u00b7 viento a ${HUB} m: <b>${vhub.toFixed(2)} m/s</b> ` +
+      `(ERA5 \u00d7 ${corr.factor.toFixed(2)}, regi\u00f3n ${corr.region}; P90 ${v90.toFixed(2)} \u2013 P10 ${v10.toFixed(2)} m/s)` +
+      `<br><span style="color:var(--mut)">Sin corregir: ERA5 ${ini}-${fin} ${eHub.toFixed(2)} m/s (\u03b1=${aE.toFixed(2)})${linP}. ` +
+      `ERA5 subestima el viento medido en las ${CALIBRACION.n_estaciones} estaciones de validaci\u00f3n; ` +
+      `edita el valor si tienes medici\u00f3n local.</span>`;
     recalcular();
   } catch (e) {
     msg.innerHTML = `No pude consultar las APIs: ${esc(e.message)}. Requiere internet y abrir la p\u00e1gina ` +
@@ -332,12 +342,39 @@ function sitioDesdeInputs() {
   if (sitioSel && Math.abs(sitioSel.v_anual - v) < 0.001 && sitioSel.meses) {
     return {v_anual: v, temp: t, altura: a, meses: sitioSel.meses, K: sitioSel.K};
   }
-  // sitio hipotético: perfil mensual sintético (histograma Rayleigh en el motor)
+  // hypothetical site: synthetic monthly profile with a Weibull histogram whose shape is the
+  // regional k validated with measured stations (not Rayleigh k = 2)
   const meses = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
   const dias = [31,28,31,30,31,30,31,31,30,31,30,31];
-  return {v_anual: v, temp: t, altura: a, meses: meses.map((mm, i) => ({
+  return {v_anual: v, temp: t, altura: a, kWeibull: kRegional(a)[0], meses: meses.map((mm, i) => ({
     mes: mm, v: v, horas: Math.round(dias[i] * 24 * (v >= 3 ? 0.68 : 0.1))
   }))};
+}
+
+// P90/P50/P10 of the power-curve energy (same model as aerogenerador/dominio/incertidumbre.py).
+// Measured hourly data: anemometer + one-year interannual uncertainty, measured k.
+// Otherwise: corrected-ERA5 uncertainty and the regional k (also for a hand-typed wind, whose
+// accuracy is unknown). The relative range is applied to the energy shown in the table.
+function textoRango(sitio, r) {
+  const medido = !!(sitio.meses && sitio.meses.length && sitio.meses[0].hist);
+  let sigmaLn, t, k, sigmaK, origen;
+  if (medido) {
+    sigmaLn = sigmaVientoMedido(1); t = CALIBRACION.z90; k = r.diseno.K; sigmaK = 0;
+    origen = "viento medido (1 año): anemómetro + variabilidad interanual";
+  } else {
+    const corr = correccionEra5(sitio.altura);
+    sigmaLn = corr.sigma_ln; t = corr.t; [k, sigmaK] = kRegional(sitio.altura);
+    origen = (fuenteViento.tipo === "era5" && fuenteViento.valor === $("viento").value)
+      ? `viento de ERA5 corregido (región ${corr.region}), k regional ${k.toFixed(2)}`
+      : `viento ingresado: se asume la incertidumbre de ERA5 corregido; k regional ${k.toFixed(2)} (${corr.region})`;
+  }
+  const rg = rangoEnergia(funcionEnergia(r.modelo, r.diseno.densidad), sitio.v_anual, k, sigmaLn, t, sigmaK);
+  if (!(rg.p50 > 0)) return "";
+  const base = r.energia_anual_curva;
+  return `Rango de la energía por curva: <b>P90 ${fmt0(base * rg.p90 / rg.p50)}</b> · ` +
+    `P50 ${fmt0(base)} · P10 ${fmt0(base * rg.p10 / rg.p50)} kWh/año ` +
+    `<span style="color:var(--mut)">(${origen}; calibrado con ${CALIBRACION.n_estaciones} estaciones medidas. ` +
+    `P90 = valor que se supera con 90 % de probabilidad.)</span>`;
 }
 
 function recalcular(mantenerModelo) {
@@ -376,6 +413,7 @@ function recalcular(mantenerModelo) {
     nota.innerHTML = `Este modelo no tiene curva de potencia cargada; se muestra solo la estimación teórica. ` +
       `Modelos con curva ★ en el selector.`;
   }
+  $("kRango").innerHTML = r.tiene_curva ? textoRango(sitio, r) : "";
 
   // Tabla mensual
   const tb = document.querySelector("#tabla tbody");
@@ -509,7 +547,8 @@ function interpretarRegex(texto) {
 function construirSitio(v, temp, altura) {
   const meses = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
   const dias = [31,28,31,30,31,30,31,31,30,31,30,31];
-  return {v_anual: v, temp, altura, meses: meses.map((mm, i) => ({mes: mm, v, horas: Math.round(dias[i]*24*(v>=3?0.68:0.1))}))};
+  return {v_anual: v, temp, altura, kWeibull: kRegional(altura)[0],
+          meses: meses.map((mm, i) => ({mes: mm, v, horas: Math.round(dias[i]*24*(v>=3?0.68:0.1))}))};
 }
 
 function burbuja(quien, html) {
@@ -541,7 +580,14 @@ async function enviarChat() {
   let resp = `Para <b>${esc(lugar)}</b> (viento ${fmt(d.viento,1)} m/s, ${fmt0(d.altura)} m) se recomienda un ` +
     `<b>${ag.tipo}</b> de ${fmt(ag.kw,1)} kW (${ag.palas} palas, rotor ${fmt(ag.rotor,1)} m).`;
   if (d.intencion === "energia") {
-    if (r.tiene_curva) resp += ` Producir\u00eda del orden de <b>${fmt0(r.energia_anual_curva)} kWh/a\u00f1o</b> (factor de planta ${fmt(r.factor_planta*100,0)} %), corregido por altitud.`;
+    if (r.tiene_curva) {
+      // same assumption as the Python assistant: typed wind -> corrected-reanalysis uncertainty
+      const corr = correccionEra5(sitio.altura), [k, sk] = kRegional(sitio.altura);
+      const rg = rangoEnergia(funcionEnergia(r.modelo, r.diseno.densidad), sitio.v_anual, k, corr.sigma_ln, corr.t, sk);
+      const base = r.energia_anual_curva, q = x => rg.p50 > 0 ? fmt0(base * x / rg.p50) : "\u2014";
+      resp += ` Producir\u00eda del orden de <b>${fmt0(base)} kWh/a\u00f1o</b> (factor de planta ${fmt(r.factor_planta*100,0)} %; ` +
+        `Weibull k = ${fmt(k, 2)}, regi\u00f3n ${corr.region}), con un rango P90\u2013P10 de ${q(rg.p90)} a ${q(rg.p10)} kWh/a\u00f1o, corregido por altitud.`;
+    }
     else resp += " (Ese modelo no tiene curva de potencia cargada para estimar energ\u00eda.)";
   }
   if (notas.length) resp += ` <span style='color:var(--mut)'>[${notas.join("; ")}]</span>`;

@@ -15,10 +15,11 @@ lenguaje natural esta "aterrizada" (grounded) en el calculo real, no alucinada.
 """
 import argparse
 import re
-from math import exp
+from math import exp, gamma
 
 from ..dominio import curvas as CP
 from ..dominio import experto as E
+from ..dominio import incertidumbre as I
 from . import llm as llm_interprete  # enchufe para un LLM real (opcional, via entorno)
 
 # Pequeno gazetteer de ejemplo para el modo SIN LLM (fallback por regex).
@@ -74,16 +75,17 @@ def interpretar(texto: str) -> dict:
 # ======================================================================
 # CAPA SIMBOLICA — tu motor de reglas. Deterministico y verificable.
 # ======================================================================
-def aep_rayleigh(vmedia: float, archivo_curva: str, densidad: float) -> float:
-    """Energia anual (kWh) por curva real sobre una distribucion Rayleigh (k=2)."""
+def aep_weibull(vmedia: float, archivo_curva: str, densidad: float, k: float = 2.0) -> float:
+    """Energia anual (kWh) por curva real sobre una distribucion Weibull de forma k, en bins
+    de 0,5 m/s (igual que el histograma sintetico de la web, histWeibull en motor.js)."""
     curva = CP.cargar_curva(archivo_curva)
-    c = vmedia / 0.886
+    c = vmedia / gamma(1 + 1 / k)
     factor = densidad / CP.RHO_REF
     energia = 0.0
     v = 0.0
     while v < 30:
         v0, v1 = v, v + 0.5
-        F = lambda x: 1 - exp(-((x / c) ** 2))
+        F = lambda x: 1 - exp(-((x / c) ** k))
         horas = (F(v1) - F(v0)) * 8760
         energia += horas * CP.potencia_en(v + 0.25, curva) * factor
         v += 0.5
@@ -134,15 +136,23 @@ def responder(texto: str) -> str:
     if d["intencion"] == "energia":
         archivo = CP.CURVA_DE.get(ag["TIPO"])
         if archivo:
-            aep = aep_rayleigh(d["viento"], archivo, rho)
+            # Weibull shape by region (validated with measured stations), not Rayleigh k = 2
+            k, sigma_k = I.k_regional(d["altura"])
+            aep = aep_weibull(d["viento"], archivo, rho, k)
             fp = aep / (float(ag["SALIDA"]) * 8760) * 100
             # metodo "ingenuo" original: potencia nominal x horas habiles (V>=3 m/s)
-            c = d["viento"] / 0.886
-            horas_habiles = exp(-((3.0 / c) ** 2)) * 8760
+            c = d["viento"] / gamma(1 + 1 / k)
+            horas_habiles = exp(-((3.0 / c) ** k)) * 8760
             teorico = float(ag["SALIDA"]) * horas_habiles
             factor_sobre = teorico / aep if aep > 0 else 0
+            # range: the typed wind's accuracy is unknown -> corrected-reanalysis uncertainty
+            corr = I.correccion_era5(d["altura"])
+            rng = I.rango_energia(lambda v, kk: aep_weibull(v, archivo, rho, kk), d["viento"], k,
+                                  corr["sigma_ln"], corr["t"], sigma_k)
             resp += (f' Energia anual estimada por la CURVA REAL del fabricante: '
-                     f'{aep:,.0f} kWh/ano (factor de planta {fp:.0f} %). '
+                     f'{aep:,.0f} kWh/ano (factor de planta {fp:.0f} %; Weibull k = {k:.2f}, '
+                     f'region {corr["region"]}), con un rango P90-P10 de '
+                     f'{rng["p90"]:,.0f} a {rng["p10"]:,.0f} kWh/ano. '
                      f'El metodo original de la tesis (nominal x horas utiles) habria dado '
                      f'~{teorico:,.0f} kWh/ano, es decir {factor_sobre:.1f}x mas: sobreestima, '
                      f'porque la turbina solo entrega su potencia nominal cerca de la velocidad '
