@@ -1,14 +1,17 @@
 """PoC: ¿puede el enfoque físico (curva real + fallback Cp) reproducir el Parque
 Eólico Villonaco? 11 x GW70/1500 (1.5 MW, rotor 70 m), 12.7 m/s medio, 2700 msnm.
 
-No toca la ruta legada. Solo valida el método antes de integrarlo en el motor.
+No toca la ruta legada. Solo valida el método antes de integrarlo en el motor
+(ya integrado en dominio/diseno_fisico.py). Se conserva como evidencia histórica:
+    python -m aerogenerador.herramientas.poc_villonaco
 Compara dos caminos para la energía anual (AEP) y el factor de planta (FP):
   A) Curva de potencia real del fabricante (aquí una curva representativa del GW70/1500).
   B) Modelo Cp analítico: P_media = 0.5*rho*A*E[v^3]*Cp, limitada a la potencia nominal.
 Integra sobre una distribución de Weibull obtenida del viento medio.
 """
 from math import pi, gamma, exp, sqrt
-import aerogenerador_experto as ae
+
+from ..dominio import experto as ae
 
 # --- Datos del sitio (publicación) ---
 V_MEDIA = 12.7     # m/s
@@ -78,7 +81,7 @@ def aep_por_cp(area, k, C, rho, cp, rated_kw):
     return energia, fp
 
 
-def main():
+def main(argv=None):
     rho = ae.densidad(TEMP, ALT)
     area = pi * (D_ROTOR / 2) ** 2
     Ev3_factor = lambda C, k: C ** 3 * gamma(1 + 3.0 / k)
@@ -113,6 +116,7 @@ def main():
               f"FP = {fp_c*(1-perdidas)*100:.1f}%")
     print()
     print("Referencia real reportada de Villonaco: ~59 GWh/año (FP ~41%).")
+    return 0
 
 
 if __name__ == "__main__":

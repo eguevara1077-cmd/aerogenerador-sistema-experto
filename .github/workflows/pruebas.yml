@@ -1,0 +1,40 @@
+name: pruebas
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.12"]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: analisis
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      # Node.js runs the Python <-> JavaScript parity tests (tests/test_paridad_js.py).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Sintaxis del JavaScript de la web
+        run: node --check web/motor.js && node --check web/app.js && node --check web/datos.js
+
+      - name: web/datos.js al dia con datos/*.csv
+        run: python -m aerogenerador generar-datos-js --check
+
+      - name: Pruebas (stdlib unittest, sin dependencias)
+        run: python -m unittest -v

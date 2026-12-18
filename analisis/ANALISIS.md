@@ -98,7 +98,7 @@ Cadena de reglas `WHENEVER` encadenadas:
 
 ## 7. Reconstrucción verificada
 
-El archivo `aerogenerador_experto.py` reconstruye fielmente el motor del experto en
+El archivo `aerogenerador/dominio/experto.py` reconstruye fielmente el motor del experto en
 Python moderno (VP-Expert ya no es ejecutable sin emulación). Resultados de prueba
 para sitios de Imbabura (2200–2800 m):
 
@@ -142,8 +142,8 @@ completo y verificado en Python, bajo `analisis/`:
 
 | Archivo | Rol |
 |---|---|
-| `aerogenerador_experto.py` | Motor del experto: densidad (tabla real interpolada), Weibull(K,C), integración de potencia, 51 rangos y **selección del aerogenerador real** del catálogo. |
-| `simulador.py` | Simulador de energía anual: media mensual, horas hábiles (V≥3), energía mensual y anual. |
+| `aerogenerador/dominio/experto.py` | Motor del experto: densidad (tabla real interpolada), Weibull(K,C), integración de potencia, 51 rangos y **selección del aerogenerador real** del catálogo. |
+| `aerogenerador/dominio/simulador.py` | Simulador de energía anual: media mensual, horas hábiles (V≥3), energía mensual y anual. |
 | `datos/datosaer.csv` | Catálogo de **45 aerogeneradores reales** migrado de `DATOSAER.DBF` (modelo, kW, palas, rotor, torre). |
 | `datos/densid.csv` | Tabla de **densidad** (41 alturas × 7 temperaturas) migrada de `DENSID.DBF`. |
 | `datos/anemometrico.csv` | Muestra ilustrativa de lecturas horarias (esquema idéntico a `MIRAVAL.MDB`). |
@@ -151,8 +151,8 @@ completo y verificado en Python, bajo `analisis/`:
 **Ejecución:**
 ```
 cd analisis
-python aerogenerador_experto.py   # diseño por sitio
-python simulador.py               # energía mensual y anual
+python -m aerogenerador experto     # diseño por sitio
+python -m aerogenerador simular     # energía mensual y anual
 ```
 
 **Bug corregido:** en `Formsimulacion.frm` la energía mensual se asignaba dos veces
@@ -173,7 +173,7 @@ done > datos/anemometrico.csv
 ## 10. Datos reales exportados de Access
 
 La base `MIRAVAL.MDB` (Access 97 / JET3) se exportó con el proveedor **Jet 4.0 de 32 bits**
-vía PowerShell (`export_mdb.ps1`), ya que el proveedor ACE moderno rechaza el formato
+vía PowerShell (`aerogenerador/herramientas/export_mdb.ps1`), ya que el proveedor ACE moderno rechaza el formato
 antiguo. Resultado en `datos/anemometrico.csv`: **8.760 lecturas horarias reales del año
 1999** (estación Miraval), con campos `mes, id_codigo, fecha, hora, velocidad, temperatura,
 direccion`.
@@ -185,7 +185,7 @@ Resumen de los datos reales:
 
 Re-exportar en cualquier momento:
 ```
-powershell -ExecutionPolicy Bypass -File analisis/export_mdb.ps1
+powershell -ExecutionPolicy Bypass -File analisis/aerogenerador/herramientas/export_mdb.ps1
 ```
 
 ## 11. Catálogo de aerogeneradores actualizado (internet)
@@ -268,7 +268,7 @@ incluyen solo para demostrar que el metodo por curva se extiende a cualquier esc
 el escalado IEC 61400-12 simplificado `P_sitio = P_curva x (rho_sitio / 1,225)` (factor ~0,75,
 es decir ~25 % menos). Tambien se calcula el **factor de planta** = AEP / (nominal x 8760 h).
 
-`curva_potencia.py` calcula la energia anual real (AEP) sumando, hora a hora, la potencia
+`aerogenerador/dominio/curvas.py` calcula la energia anual real (AEP) sumando, hora a hora, la potencia
 interpolada de la curva para la velocidad medida. Resultado con los datos reales de Miraval
 (densidad del sitio 0,915 kg/m3):
 
@@ -282,9 +282,11 @@ interpolada de la curva para la velocidad medida. Resultado con los datos reales
 | Distributed Wind DW20 | 20 kW | 118.140 | 40.012 | **29.893** | 17,1 % |
 | Northern Power 95 | 95 kW | 561.165 | 170.506 | **127.386** | 15,3 % |
 | Vestas V27 | 225 kW | 1.329.075 | 259.677 | **194.005** | 9,8 % |
+| GW70/1500 | 1.500 kW | 8.860.500 | 2.595.852 | **1.939.366** | 14,8 % |
+| Vestas V150-4.0MW | 4.000 kW | 23.628.000 | 7.294.119 | **5.449.451** | 15,6 % |
 
 **Conclusión clave:** el método original (potencia nominal × horas hábiles) **sobreestima la
-energía real entre 3,3× y 5,1×**, porque una turbina solo entrega su potencia nominal cerca
+energía real entre 3× y 5× frente a la curva a nivel del mar, y entre 4× y 7× con la corrección por altitud de Miraval** (hasta 8× y 11× en la microturbina SWIFT), porque una turbina solo entrega su potencia nominal cerca
 de la velocidad nominal, no en todo el rango útil. La curva de potencia real es el método
 correcto. La interfaz web muestra ambas estimaciones lado a lado cuando el modelo tiene
 curva (barras verde=teórico, naranja=curva real), y el motor JS reproduce el AEP de Python
@@ -301,7 +303,7 @@ con ~1 % de diferencia (discretización por histograma de 0,5 m/s).
 7. ✅ 8 curvas de potencia reales y 18 modelos en el catálogo.
 8. ✅ Corrección de densidad por altitud + factor de planta (Python y web).
 9. ✅ Curva utility-scale real (Vestas V150-4.0 MW) y 9 curvas en total.
-10. ✅ Simulador multi-estación: `python simulador.py <ruta_csv_estacion> [altura_m]`.
+10. ✅ Simulador multi-estación: `python -m aerogenerador simular <ruta_csv_estacion> [altura_m]`.
 11. ⏳ Datos de más estaciones/años: no existen en los `.MDB` (solo Miraval 1999); el
     simulador ya los acepta en cuanto se exporten al mismo esquema de columnas.
 12. ⏳ Curvas Enercon/Nordex MW: sus tablas están tras muros de pago; se añadirán si
@@ -309,18 +311,18 @@ con ~1 % de diferencia (discretización por histograma de 0,5 m/s).
 
 ## 16. Demostración neuro-simbólica (lenguaje + reglas)
 
-`neuro_simbolico.py` combina las dos ramas de la IA: una **capa neuronal** entiende la
+`aerogenerador/interfaces/asistente.py` combina las dos ramas de la IA: una **capa neuronal** entiende la
 pregunta en español libre y extrae `{viento, temp, altura, intención}`, y la **capa
 simbólica** (el sistema experto + curvas) hace la física real y verificable. La respuesta
 en lenguaje natural queda *aterrizada* (grounded) en el cálculo: no puede inventar la física.
 
-`llm_interprete.py` es el **enchufe para un LLM real**, con tres modos (sin instalar paquetes de Python):
+`aerogenerador/interfaces/llm.py` es el **enchufe para un LLM real**, con tres modos (sin instalar paquetes de Python):
 
 - **API Anthropic (Claude) — modo configurado en esta instalacion:**
 ```
 # PowerShell (permanente con setx):
 $env:ANTHROPIC_API_KEY = "sk-ant-..."
-python neuro_simbolico.py          # mostrara [neuronal:LLM Anthropic]
+python -m aerogenerador asistente   # mostrara [neuronal:LLM Anthropic]
 ```
   Modelo por defecto `claude-haiku-5-5` (ligero y economico). `OPENAI_API_KEY` activa OpenAI.
 - **Ollama local (gratis, sin clave, privado):** instala Ollama (https://ollama.com),
@@ -336,7 +338,7 @@ El motor fisico siempre fue agnostico del sitio: calcula densidad desde la altit
 Weibull(K,C), potencia y energia para cualquier viento/temperatura/altura. Lo unico
 atado a Imbabura era la "piel de lenguaje" y la identidad de la interfaz. Se generalizo:
 
-- **Prompt del LLM** (`llm_interprete.py`; servido al navegador vía `servidor_web.py`): ya no se restringe a Imbabura.
+- **Prompt del LLM** (`aerogenerador/interfaces/llm.py`; servido al navegador vía `aerogenerador/interfaces/servidor_web.py`): ya no se restringe a Imbabura.
   Instruye al modelo a usar su conocimiento geografico para inferir la altitud real de
   **cualquier lugar del mundo** (La Paz ~3640, Madrid ~667, Punta Arenas ~35, Quito ~2850,
   etc.). Una altura explicita del usuario siempre manda; si el sitio es desconocido y no
@@ -356,22 +358,22 @@ atado a Imbabura era la "piel de lenguaje" y la identidad de la interfaz. Se gen
   en el, usa el LLM del servidor (Claude por defecto) para inferir la altitud real; si no hay LLM ni coincidencia,
   avisa para escribir la altura a mano. Solo rellena la altura: viento y temperatura los pone
   el usuario (no hay series de viento de sitios arbitrarios).
-- **Resolver por coordenadas (lat/lon)** (`clima_sitio.py` + campos Lat/Lon en la web): obtiene el
+- **Resolver por coordenadas (lat/lon)** (`aerogenerador/datos/clima_sitio.py` + campos Lat/Lon en la web): obtiene el
   sitio desde DOS fuentes gratuitas e independientes para exponer la incertidumbre del viento:
   (a) altitud exacta (Open-Meteo); (b) ERA5 multi-anio (Open-Meteo archive, viento 10 y 100 m);
   (c) NASA POWER climatologia ~25 anios (MERRA-2, viento 10 y 50 m). La cizalladura (alpha) se
   MIDE entre las dos alturas de cada fuente (no fija) y el viento se extrapola a la altura de buje.
   Se muestra el rango entre fuentes como incertidumbre. Verificado: Otavalo -> ERA5 2.08 vs POWER
   4.02 m/s a 30 m; Punta Arenas -> ~8-9.5 m/s -> Endurance E-3120.
-- **Validacion contra medicion** (`validar_miraval.py`): compara ambas fuentes en el punto de
+- **Validacion contra medicion** (`aerogenerador/herramientas/validar_miraval.py`): compara ambas fuentes en el punto de
   Miraval contra los 4.56 m/s medidos (1999). Resultado: ERA5 subestima x~2.7, NASA POWER x~1.8 en
   la sierra ecuatoriana -> factor de correccion regional indicativo. Es el cierre honesto del
   analisis: el motor es exacto, pero el dato de viento de malla gruesa necesita correccion local.
-- **Global Wind Atlas (POC, `clima_gwa.py`)**: SI es accesible por punto, con matices. URL real:
+- **Global Wind Atlas (POC, `aerogenerador/datos/clima_gwa.py`)**: SI es accesible por punto, con matices. URL real:
   `https://globalwindatlas.info/api/gis/country/<ISO3>/wind-speed/<altura>` (302 -> CDN). Devuelve un
   BigTIFF float32 de 250 m comprimido en ZSTD (~20 MB/pais/altura, alturas 10/50/100/150/200 m,
   EPSG:4326). No se puede leer con solo-stdlib (PIL no trae ZSTD); se uso **rasterio** (dependencia
-  OPCIONAL, instalada para el POC). clima_gwa.py descarga+cachea (datos/gwa_cache/), muestrea el
+  OPCIONAL, instalada para el POC). aerogenerador/datos/clima_gwa.py descarga+cachea (datos/gwa_cache/), muestrea el
   punto e interpola log entre alturas vecinas. Solo CLI de Python (la web no lee GeoTIFF). NASA
   POWER sigue como 2a fuente en web/CLI porque GWA no corre en el navegador.
 - **Hallazgo clave del POC GWA**: en el punto de Miraval, GWA da ~1.75 m/s a 10 m, TAMBIEN muy por
@@ -383,10 +385,10 @@ atado a Imbabura era la "piel de lenguaje" y la identidad de la interfaz. Se gen
   (Nota historica previa: se uso alpha=0.143 fijo y una sola fuente ERA5; y se creyo que GWA no
   tenia API de punto -el endpoint correcto lleva el prefijo country/-.)
 - **Lanzador** (`web/servir.bat`): sirve la web en `http://localhost:8000` con el **servidor
-  puente** (`servidor_web.py`), que llama al LLM server-side (Claude por defecto; la clave no se
+  puente** (`aerogenerador/interfaces/servidor_web.py`), que llama al LLM server-side (Claude por defecto; la clave no se
   expone al navegador). Es necesario para que el boton "Resolver altitud" y el chat funcionen,
   porque abrir con `file://` lo bloquea por CORS. Equivale a:
-  `cd analisis && python servidor_web.py 8000` y abrir http://localhost:8000. Con doble clic
+  `cd analisis && python -m aerogenerador servidor 8000` y abrir http://localhost:8000. Con doble clic
   (`file://`) el gazetteer local sigue funcionando; solo el LLM necesita el servidor.
 
 **Verificacion (LLM real + fallback; corrida historica con `qwen2.5:3b`):**
@@ -411,7 +413,7 @@ sitio excelente como el Parque Eólico Villonaco (12,7 m/s a 2700 m) recomendaba
 ~50 kW, muy por debajo de los GW70/1500 (1,5 MW) reales. El catálogo ya incluía máquinas hasta 6 MW;
 el límite era el método de selección, no el catálogo.
 
-Se añadió una **ruta física nueva** (`diseno_fisico.py`; en web `disenarPorRotor`/`disenarPorPotencia`
+Se añadió una **ruta física nueva** (`aerogenerador/dominio/diseno_fisico.py`; en web `disenarPorRotor`/`disenarPorPotencia`
 de `motor.js`) **sin tocar** la ruta legada ni sus 16 pruebas golden:
 
 - **Entrada**: diámetro de rotor (modo A) o potencia objetivo (modo B, que elige la máquina del
@@ -426,5 +428,5 @@ de `motor.js`) **sin tocar** la ruta legada ni sus 16 pruebas golden:
 **Validación Villonaco** (11 × GW70/1500, 12,7 m/s, 2700 m, curva representativa, 18 % de pérdidas):
 AEP ≈ **5,37 GWh/año por turbina**, factor de planta **40,9 %**, parque ≈ **59,1 GWh/año (16,5 MW)**,
 que coincide con la generación real reportada (~59 GWh/año, FP ~41 %). Pruebas en
-`test_diseno_fisico.py` (13 casos). La curva del GW70/1500 es **representativa** de la clase 1,5 MW,
+`tests/test_diseno_fisico.py` (13 casos). La curva del GW70/1500 es **representativa** de la clase 1,5 MW,
 no oficial del fabricante.

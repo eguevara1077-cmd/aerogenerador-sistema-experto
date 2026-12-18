@@ -6,14 +6,14 @@ la estacion Miraval contra el viento medido realmente alli (8.760 lecturas horar
 1999). Devuelve el sesgo y el FACTOR DE CORRECCION de cada fuente, util para ajustar la
 estimacion por coordenadas en terreno complejo de la sierra ecuatoriana.
 
-    python validar_miraval.py
+    python -m aerogenerador validar-miraval
 
 Honestidad: es una validacion con un unico punto/anio (lo que existe). El factor de
 correccion resultante es indicativo para esta region, no una calibracion general. La
 altura del anemometro de Miraval se asume ~10 m (estandar); si fuera otra, ajustala.
 """
-import simulador
-import clima_sitio as C
+from ..datos import clima_sitio as C
+from ..dominio import simulador
 
 # Coordenadas aproximadas de la estacion Miraval (Ibarra, Imbabura).
 # Ajusta si dispones de las coordenadas exactas del anemometro.
@@ -21,7 +21,7 @@ MIRAVAL_LATLON = (0.35, -78.12)
 ALTURA_ANEMOMETRO_M = 10.0
 
 
-def main():
+def main(argv=None):
     medido = simulador.simular()["v_media_anual"]   # verdad de campo (Miraval 1999)
     lat, lon = MIRAVAL_LATLON
     try:

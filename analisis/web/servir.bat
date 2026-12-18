@@ -10,4 +10,4 @@ echo   Sirviendo la web en  http://localhost:8000
 echo   (Ctrl+C para detener)
 echo.
 start "" http://localhost:8000/index.html
-python servidor_web.py 8000
+python -m aerogenerador servidor 8000

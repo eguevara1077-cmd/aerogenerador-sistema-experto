@@ -16,31 +16,42 @@ viento (Weibull/Rayleigh), potencia y energía anual, y recomienda un aerogenera
 ## Requisitos
 
 - **Python 3.10+** (solo biblioteca estándar; no hace falta `pip install`).
-- *(Opcional)* una **clave de LLM** para el asistente en lenguaje natural: `ANTHROPIC_API_KEY`
-  (Claude) u `OPENAI_API_KEY` (OpenAI), o bien **Ollama** local (https://ollama.com →
-  `ollama pull qwen2.5:3b`). Sin ninguna, el asistente usa una capa simulada.
-- *(Opcional)* **Node.js** solo si quieres validar el JavaScript (`node --check`).
-- *(Opcional)* **rasterio** (`pip install rasterio`) solo para `clima_gwa.py` (Global Wind Atlas).
+- *(Opcional)* un **LLM** para el asistente en lenguaje natural. Recomendado: **Claude**, con
+  `ANTHROPIC_API_KEY`. Alternativas: `OPENAI_API_KEY` (OpenAI) u **Ollama** local, gratis y sin
+  clave (https://ollama.com → `ollama pull qwen2.5:3b` y `OLLAMA_MODEL`). Sin ninguno, el
+  asistente usa una capa simulada.
+- *(Opcional)* **Node.js** para la prueba de paridad Python↔JavaScript (`tests/test_paridad_js.py`).
+- *(Opcional)* **rasterio** (`pip install rasterio`) solo para el comando `gwa` (Global Wind Atlas).
 
 ---
 
 ## Uso rápido (línea de comandos)
 
+Todo se ejecuta con un único punto de entrada, desde la carpeta `analisis`:
+
 ```bash
 cd analisis
 
-python aerogenerador_experto.py     # Diseño por sitio: densidad, K, C, potencia y turbina
-python simulador.py                 # Energía mensual y anual con los datos reales de Miraval
-python curva_potencia.py            # Energía anual (AEP) por curva real y factor de planta
-python neuro_simbolico.py           # Asistente IA: pregunta en español libre + motor de reglas
+python -m aerogenerador --help                  # lista de comandos
+python -m aerogenerador experto                 # diseño por sitio: densidad, K, C, potencia y turbina
+python -m aerogenerador experto 7 12 2500       # un sitio concreto: viento (m/s), temp (°C), altitud (m)
+python -m aerogenerador simular                 # energía mensual y anual con los datos reales de Miraval
+python -m aerogenerador curvas                  # energía anual (AEP) por curva real y factor de planta
+python -m aerogenerador villonaco               # ruta física por rotor, validada con Villonaco
+python -m aerogenerador asistente               # asistente IA: pregunta en español libre + reglas
+python -m aerogenerador asistente "¿qué turbina para Otavalo con 5 m/s?"
+python -m aerogenerador traza 7 12 2500         # traza regla por regla del sistema experto
 ```
+
+Cada comando tiene su ayuda: `python -m aerogenerador <comando> -h`.
 
 ### Simular otra estación
 
-`simulador.py` acepta cualquier serie de viento con el mismo esquema de columnas:
+`simular` acepta cualquier serie de viento con el mismo esquema de columnas:
 
 ```bash
-python simulador.py <ruta_csv_estacion> [altura_m]
+python -m aerogenerador simular <ruta_csv_estacion> [altura_m]
+python -m aerogenerador simular datos/estacion_ejemplo.csv 2000
 ```
 
 El CSV debe tener, por fila horaria, al menos: `mes, velocidad` (opcionalmente `temperatura`,
@@ -61,9 +72,9 @@ viento se extrapola a la altura de buje con la ley de potencia. Se muestran amba
 su **rango** como medida de incertidumbre.
 
 ```bash
-python clima_sitio.py <lat> <lon> [altura_buje_m]
-python clima_sitio.py 0.2333 -78.2667          # Otavalo (buje 30 m)
-python clima_sitio.py -53.16 -70.92 50         # Punta Arenas (buje 50 m)
+python -m aerogenerador clima <lat> <lon> [altura_buje_m]
+python -m aerogenerador clima 0.2333 -78.2667     # Otavalo (buje 30 m)
+python -m aerogenerador clima -53.16 -70.92 50    # Punta Arenas (buje 50 m)
 ```
 
 En la web, los campos **Latitud/Longitud** + botón **«Resolver por coordenadas»** rellenan altura,
@@ -73,7 +84,7 @@ temperatura y viento (media de las dos fuentes). Requiere **internet** y abrir l
 #### Validación contra medición real
 
 ```bash
-python validar_miraval.py
+python -m aerogenerador validar-miraval
 ```
 
 Compara ambas fuentes contra la única serie medida (estación Miraval, 1999, **4,56 m/s**) y calcula
@@ -86,16 +97,16 @@ y **NASA POWER ×~1,8**.
 
 #### Fuente de alta resolución: Global Wind Atlas (250 m, opcional)
 
-`clima_gwa.py` añade el **Global Wind Atlas v4** (250 m), de mucha mayor resolución que los
+El comando `gwa` añade el **Global Wind Atlas v4** (250 m), de mucha mayor resolución que los
 reanalisis. Descarga el GeoTIFF del país (cache en `datos/gwa_cache/`, ~20 MB por altura) y
 muestrea el punto. **Dependencia opcional:** `rasterio` (lee el GeoTIFF ZSTD). El resto del
-proyecto sigue siendo solo-stdlib; si `rasterio` no esta instalado, `clima_gwa.py` avisa y no
+proyecto sigue siendo solo-stdlib; si `rasterio` no esta instalado, `gwa` avisa y no
 rompe nada.
 
 ```bash
 pip install rasterio                            # solo para esta funcion
-python clima_gwa.py <lat> <lon> <ISO3> [buje_m]
-python clima_gwa.py 0.2333 -78.2667 ECU 30      # Otavalo (buje 30 m)
+python -m aerogenerador gwa <lat> <lon> <ISO3> [buje_m]
+python -m aerogenerador gwa 0.2333 -78.2667 ECU 30   # Otavalo (buje 30 m)
 ```
 
 URL de descarga (sin clave): `https://globalwindatlas.info/api/gis/country/<ISO3>/wind-speed/<altura>`
@@ -116,15 +127,17 @@ en el navegador.
 ```bash
 # Windows PowerShell — con Claude (recomendado)
 $env:ANTHROPIC_API_KEY = "sk-ant-..."     # una sola vez con setx para dejarla permanente
-python neuro_simbolico.py
+python -m aerogenerador asistente
 
 # alternativa: Ollama local
 $env:OLLAMA_MODEL = "qwen2.5:3b"
-python neuro_simbolico.py
+python -m aerogenerador asistente
 ```
 
-Prioridad de la capa neuronal: **Ollama local** → **Anthropic** (`ANTHROPIC_API_KEY`) →
-**OpenAI** (`OPENAI_API_KEY`) → capa simulada (fallback, sin configurar nada). La física siempre
+Qué LLM se usa: si defines `OLLAMA_MODEL`, se usa Ollama (es una elección explícita); si no,
+**Anthropic** (`ANTHROPIC_API_KEY`) → **OpenAI** (`OPENAI_API_KEY`) → capa simulada (fallback,
+sin configurar nada). La respuesta del modelo se valida (tipos y rangos físicos) antes de llegar
+al motor. La física siempre
 la hace el motor de reglas: el modelo entiende la pregunta pero **no inventa** los números.
 El modelo Anthropic por defecto es `claude-haiku-5-5` (ligero y económico).
 
@@ -142,11 +155,15 @@ Aplicación de una sola página con mapa, diseño por sitio, catálogo, curvas y
 cd web
 servir.bat                 # Windows: abre http://localhost:8000 con el asistente IA
 # equivalente multiplataforma (desde la carpeta analisis):
-python servidor_web.py 8000
+python -m aerogenerador servidor 8000
 ```
 
-El chat del navegador usa el mismo LLM que `neuro_simbolico.py` (Claude si `ANTHROPIC_API_KEY`
+El chat del navegador usa el mismo LLM que el comando `asistente` (Claude si `ANTHROPIC_API_KEY`
 está configurada). Si el servidor no tiene LLM, el chat cae a un analizador local simple.
+
+El servidor solo escucha en `127.0.0.1` y solo atiende el API a páginas servidas por él mismo:
+rechaza otros `Host`/`Origin`, peticiones que no sean `application/json` y cuerpos de más de
+8 KB. Así ninguna otra página abierta en el navegador puede gastar tu clave de API.
 
 Escribe el **nombre de un sitio** (p. ej. *La Paz*, *Madrid*) y el botón **"Resolver altitud"** la
 rellena: primero con un gazetteer local instantáneo y, si no, con el LLM. La altura siempre es
@@ -156,15 +173,26 @@ editable.
 
 ## Pruebas
 
-Batería de regresión del motor (16 pruebas, sin dependencias):
+86 pruebas, sin dependencias fuera de la biblioteca estándar:
 
 ```bash
 cd analisis
-python -m unittest test_motor -v
+python -m unittest -v          # descubre y ejecuta todo tests/
 ```
 
-Fija valores ya verificados (densidad, Weibull, potencia, selección de turbina, AEP, simulador) e
-invariantes físicos (densidad decrece con la altitud; potencia crece con el cubo del viento).
+| Archivo (`tests/`) | Qué fija |
+|---|---|
+| `test_motor.py` | Valores ya verificados (densidad, Weibull, potencia, selección de turbina, AEP, simulador) e invariantes físicos. |
+| `test_diseno_fisico.py` | Ruta por rotor / potencia objetivo, incluido Villonaco. |
+| `test_paridad_js.py` | Que `web/motor.js` y `web/datos.js` den **los mismos números** que el motor Python. Requiere **Node.js**; sin él, se omite. |
+| `test_servidor_web.py` | Protección del servidor puente y validación de la respuesta del LLM (sin red ni clave). |
+| `test_cli.py` | Cada comando de `python -m aerogenerador` y los datos inyectables del dominio. |
+| `test_datos_js.py` | Que `web/datos.js` esté al día con `datos/*.csv` (si falla: `python -m aerogenerador generar-datos-js`). |
+
+Si cambias una fórmula en Python, cámbiala también en `web/motor.js`: `test_paridad_js.py` falla
+si las dos versiones se separan. Si cambias un CSV de `datos/`, regenera `web/datos.js` con
+`python -m aerogenerador generar-datos-js`. GitHub Actions ejecuta todas las pruebas en cada push
+(`.github/workflows/pruebas.yml`).
 
 ---
 
@@ -172,20 +200,34 @@ invariantes físicos (densidad decrece con la altitud; potencia crece con el cub
 
 ```
 analisis/
-├── aerogenerador_experto.py   Motor del experto (densidad, Weibull, potencia, 51 rangos, catálogo)
-├── simulador.py               Energía mensual/anual (acepta cualquier estación)
-├── curva_potencia.py          Energía por curva de potencia real + corrección de densidad + factor de planta
-├── neuro_simbolico.py         Asistente neuro-simbólico (lenguaje + reglas)
-├── llm_interprete.py          Enchufe para LLM real (Anthropic / OpenAI / Ollama)
-├── servidor_web.py            Servidor puente: sirve web/ y llama al LLM server-side
-├── clima_sitio.py             Sitio por coordenadas: altitud + viento/temp de 2 fuentes (ERA5 + NASA POWER)
-├── validar_miraval.py         Retro-validación de los reanalisis contra la medición real de Miraval
-├── clima_gwa.py               Global Wind Atlas 250 m por punto (opcional: requiere rasterio)
-├── test_motor.py              Pruebas automatizadas
-├── datos/                     Catálogo, tabla de densidad, datos reales Miraval, curvas de potencia
-├── tesis_texto/               Cuerpo de la tesis (cap. 1-4) transcrito a Markdown desde los .doc
-└── web/                       Interfaz web (index.html, app.js, motor.js, datos.js, servir.bat)
+├── aerogenerador/                 Paquete Python  (python -m aerogenerador <comando>)
+│   ├── __main__.py                Punto de entrada de la CLI
+│   ├── rutas.py                   Ubicación de datos/ y web/
+│   ├── dominio/                   Física y reglas; no lee archivos al importarse
+│   │   ├── experto.py             Sistema experto (densidad, Weibull, potencia, 51 rangos, selección)
+│   │   ├── curvas.py              Energía por curva de potencia real + corrección de densidad
+│   │   ├── diseno_fisico.py       Diseño por diámetro de rotor / potencia objetivo (utility-scale)
+│   │   └── simulador.py           Energía mensual/anual (cálculo puro + lectura de una estación)
+│   ├── datos/                     Acceso a datos
+│   │   ├── locales.py             Lectura (con caché) de los CSV: densidad, catálogo, curvas, Miraval
+│   │   ├── clima_sitio.py         Sitio por coordenadas: Open-Meteo, ERA5 y NASA POWER
+│   │   └── clima_gwa.py           Global Wind Atlas 250 m (opcional: rasterio)
+│   ├── interfaces/                Lo que usa la persona
+│   │   ├── cli.py                 Comandos e impresión de resultados
+│   │   ├── asistente.py           Asistente neuro-simbólico (lenguaje + reglas)
+│   │   ├── llm.py                 Cliente LLM (Anthropic / OpenAI / Ollama) con validación
+│   │   └── servidor_web.py        Servidor puente: sirve web/ y llama al LLM server-side
+│   └── herramientas/              Mantenimiento: generar_datos_js, traza, validar_miraval,
+│                                  poc_villonaco (histórico), export_mdb.ps1
+├── tests/                         Pruebas automatizadas (python -m unittest)
+├── datos/                         Catálogo, tabla de densidad, datos reales Miraval, curvas de potencia
+├── tesis_texto/                   Cuerpo de la tesis (cap. 1-4) transcrito a Markdown desde los .doc
+└── web/                           Interfaz web (index.html, app.js, motor.js, datos.js generado, servir.bat)
 ```
+
+Dependencias entre capas: `interfaces → dominio → datos.locales`. El dominio recibe los datos de
+referencia como argumento opcional (`densidad(..., tabla=)`, `seleccionar_aerogenerador(..., catalogo=)`,
+`simular_lecturas(...)`); si no se pasan, los lee una sola vez de `datos/locales.py`.
 
 ---
 
@@ -197,7 +239,7 @@ analisis/
 - **Potencia**: integración de `½·ρ·v³·pdf(v)` (método del trapecio), mapeada a potencia comercial.
 - **Energía real**: suma hora a hora de la curva del fabricante, corregida por densidad
   (IEC 61400-12 simplificado: `P_sitio = P_curva × ρ_sitio/1,225`). El método nominal × horas
-  **sobreestima** la energía 3–5×; por eso la curva real es el método correcto.
+  **sobreestima** la energía entre 3× y 7× según la turbina; por eso la curva real es el método correcto.
 
 > Datos reales disponibles: estación **Miraval (Ibarra), año 1999**, 8.760 lecturas horarias
 > (viento medio 4,56 m/s). No existen más estaciones/años en las bases originales.
@@ -211,8 +253,8 @@ Además de la ruta experta legada, el motor permite dimensionar por **diámetro 
 no hay curva), con factor de pérdidas de parque. Reproduce casos reales:
 
 ```bash
-python diseno_fisico.py      # valida el Parque Eólico Villonaco (11 x GW70/1500)
-python -m unittest test_diseno_fisico -v
+python -m aerogenerador villonaco                # valida el Parque Eólico Villonaco (11 x GW70/1500)
+python -m unittest tests.test_diseno_fisico -v
 ```
 
 En la web, la pestaña **Diseño** incluye el panel «Parque / utility-scale» con los botones

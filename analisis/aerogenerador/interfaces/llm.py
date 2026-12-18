@@ -1,14 +1,15 @@
 """
 ENCHUFE PARA UN LLM REAL (capa neuronal del sistema neuro-simbolico).
 
-Reemplaza la capa de lenguaje "de juguete" de neuro_simbolico.py por una llamada a
+Reemplaza la capa de lenguaje "de juguete" de interfaces/asistente.py por una llamada a
 un modelo real (Claude de Anthropic u OpenAI-compatible). El LLM solo hace UNA cosa:
 entender la pregunta en espanol libre y devolver un JSON con los parametros. La fisica
 la sigue haciendo tu motor de reglas (capa simbolica), que es la que no puede inventar.
 
-TRES FORMAS DE USARLO (en orden de preferencia del codigo):
+TRES FORMAS DE USARLO. La recomendada es Claude (B). Si OLLAMA_MODEL esta definido,
+el codigo usa Ollama primero, porque definirlo es una eleccion explicita del usuario.
 
-  A) OLLAMA LOCAL  (GRATIS, sin clave, privado, sin internet)  <-- recomendado
+  A) OLLAMA LOCAL  (gratis, sin clave, privado, sin internet)
      1. Instala Ollama desde https://ollama.com
      2. Descarga un modelo (en una terminal):   ollama pull llama3.1
         (alternativas ligeras:  ollama pull qwen2.5:3b   o   ollama pull gemma2:2b)
@@ -17,13 +18,13 @@ TRES FORMAS DE USARLO (en orden de preferencia del codigo):
      4. Activa el modo local y ejecuta:
            Windows PowerShell:  $env:OLLAMA_MODEL = "llama3.1"
            Linux/Mac:           export OLLAMA_MODEL="llama3.1"
-           python neuro_simbolico.py
+           python -m aerogenerador asistente
      (host por defecto http://localhost:11434; cambialo con OLLAMA_HOST si hace falta)
 
-  B) API Anthropic (Claude):  $env:ANTHROPIC_API_KEY = "sk-ant-..."  (de pago)
+  B) API Anthropic (Claude):  $env:ANTHROPIC_API_KEY = "sk-ant-..."  (de pago)  <-- recomendado
   C) API OpenAI:              $env:OPENAI_API_KEY = "sk-..."         (de pago)
 
-Si no hay nada configurado, neuro_simbolico.py usa la capa simulada (fallback, gratis).
+Si no hay nada configurado, el asistente usa la capa simulada (fallback, gratis).
 No requiere instalar paquetes de Python: usa urllib de la libreria estandar.
 """
 import json
@@ -51,6 +52,39 @@ una altura explicita, esa manda. Si no puedes determinar la altitud y no la dan,
 "altura": null. No inventes un valor por defecto de altura.
 
 No expliques nada. Devuelve solo el JSON."""
+
+
+# ---- Validation of the LLM output: the model is never trusted blindly ----
+# Plausible physical ranges; anything outside is treated as "not given" (None).
+RANGOS = {"viento": (0.0, 40.0), "temp": (-60.0, 60.0), "altura": (-500.0, 9000.0)}
+INTENCIONES = ("disenar", "energia")
+MAX_LUGAR = 100
+
+
+def _numero(valor, lo: float, hi: float):
+    """float within [lo, hi], or None (bools, non-numeric text and out-of-range values)."""
+    if isinstance(valor, bool):
+        return None
+    try:
+        x = float(valor)
+    except (TypeError, ValueError):
+        return None
+    return x if lo <= x <= hi else None
+
+
+def normalizar_parametros(d) -> dict:
+    """Return exactly the keys the engine expects, with validated types and ranges.
+    Raises ValueError if the model did not return a JSON object."""
+    if not isinstance(d, dict):
+        raise ValueError("el modelo no devolvio un objeto JSON")
+    intencion = d.get("intencion")
+    lugar = d.get("lugar")
+    lugar = lugar.strip()[:MAX_LUGAR] if isinstance(lugar, str) and lugar.strip() else None
+    out = {"intencion": intencion if intencion in INTENCIONES else "disenar"}
+    for clave, (lo, hi) in RANGOS.items():
+        out[clave] = _numero(d.get(clave), lo, hi)
+    out["lugar"] = lugar
+    return out
 
 
 def _extraer_json(texto: str) -> dict:
@@ -121,18 +155,20 @@ def interpretar_con_llm(texto: str):
     ok = os.environ.get("OPENAI_API_KEY")
     try:
         if ollama_modelo:
-            d = interpretar_ollama(texto, ollama_modelo, ollama_host)
+            d = normalizar_parametros(interpretar_ollama(texto, ollama_modelo, ollama_host))
             d["_fuente"] = f"Ollama local ({ollama_modelo})"
             return d
         if ak:
-            d = interpretar_anthropic(texto, ak)
+            d = normalizar_parametros(interpretar_anthropic(texto, ak))
             d["_fuente"] = "LLM Anthropic"
             return d
         if ok:
-            d = interpretar_openai(texto, ok)
+            d = normalizar_parametros(interpretar_openai(texto, ok))
             d["_fuente"] = "LLM OpenAI"
             return d
-    except (urllib.error.URLError, KeyError, ValueError, json.JSONDecodeError, TimeoutError) as e:
+    except (urllib.error.URLError, KeyError, ValueError, TimeoutError,
+            StopIteration, IndexError, TypeError, RecursionError) as e:
+        # Network failures and any unexpected response shape from the provider.
         print(f"  [aviso] fallo la llamada al LLM ({e}); se usa la capa simulada.")
         return None
     return None  # nada configurado -> fallback

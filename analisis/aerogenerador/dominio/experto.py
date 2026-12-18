@@ -5,16 +5,17 @@ Fuente original: tesisedwin/vpexpert/aer6.kbs (VP-Expert, 2000, Edwin J. Guevara
 Reproduce fielmente la cadena de reglas WHENEVER del KBS:
   densidad -> Valoresck (Weibull K,C) -> Weibull -> Potencia (integracion) -> Rangos
 Las unicas diferencias con el original:
-  - La densidad se calcula con la correlacion barometrica del PDF en vez de
-    leerla de densid.dbf (tabla que no se conserva de forma legible).
+  - La densidad se interpola (bilineal) sobre la tabla DENSID migrada en vez de un GET
+    exacto, con la correlacion barometrica del PDF como respaldo fuera de la tabla.
   - Se usa el operador ** de Python en vez de los bucles FOR del KBS (VP-Expert
     carecia de operador de potencia); el resultado numerico es identico.
+
+Los datos de referencia (tabla de densidad, catalogo) se pueden inyectar como
+argumento; si no se pasan, se leen una sola vez desde datos.locales.
 """
-import csv
-import os
 from math import sqrt, exp, gamma
 
-_DATOS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "datos")
+from ..datos import locales
 
 # Coeficientes del polinomio que aproxima la funcion Gamma (regla Inicializavar)
 C0 = 0.886259184149
@@ -36,32 +37,16 @@ def densidad_barometrica(tempe_c: float, altura_m: float) -> float:
     return P / (R * T)
 
 
-def _cargar_densid():
-    """Carga la tabla DENSID migrada (densid.csv): altura x temperatura -> densidad."""
-    ruta = os.path.join(_DATOS_DIR, "densid.csv")
-    tabla = {}
-    if not os.path.exists(ruta):
-        return tabla
-    with open(ruta, newline="", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            try:
-                tabla[(float(row["ALTURA"]), float(row["TEMPERATU"]))] = float(row["DENSI"])
-            except (ValueError, KeyError):
-                continue
-    return tabla
-
-
-_DENSID = _cargar_densid()
-
-
-def densidad(tempe_c: float, altura_m: float) -> float:
+def densidad(tempe_c: float, altura_m: float,
+             tabla: dict[tuple[float, float], float] | None = None) -> float:
     """Densidad del aire (kg/m3). Original: GET exacto desde DENSID.DBF.
     Aqui: interpolacion bilineal sobre la tabla real migrada (densid.csv),
     con la correlacion barometrica como respaldo fuera de rango o sin tabla."""
-    if not _DENSID:
+    tabla = locales.tabla_densidad() if tabla is None else tabla
+    if not tabla:
         return densidad_barometrica(tempe_c, altura_m)
-    alturas = sorted({a for a, _ in _DENSID})
-    temps = sorted({t for _, t in _DENSID})
+    alturas = sorted({a for a, _ in tabla})
+    temps = sorted({t for _, t in tabla})
     a = min(max(altura_m, alturas[0]), alturas[-1])
     t = min(max(tempe_c, temps[0]), temps[-1])
     a0 = max([x for x in alturas if x <= a], default=alturas[0])
@@ -69,8 +54,8 @@ def densidad(tempe_c: float, altura_m: float) -> float:
     t0 = max([x for x in temps if x <= t], default=temps[0])
     t1 = min([x for x in temps if x >= t], default=temps[-1])
     try:
-        q00, q01 = _DENSID[(a0, t0)], _DENSID[(a0, t1)]
-        q10, q11 = _DENSID[(a1, t0)], _DENSID[(a1, t1)]
+        q00, q01 = tabla[(a0, t0)], tabla[(a0, t1)]
+        q10, q11 = tabla[(a1, t0)], tabla[(a1, t1)]
     except KeyError:
         return densidad_barometrica(tempe_c, altura_m)
     fa = 0.0 if a1 == a0 else (a - a0) / (a1 - a0)
@@ -175,35 +160,13 @@ def potencia_comercial(potkw: float) -> float:
     return potkw
 
 
-def _cargar_datosaer():
-    """Carga el catalogo de aerogeneradores. Prefiere el catalogo actualizado con
-    modelos comerciales actuales (datosaer_actualizado.csv); si no existe usa el
-    catalogo historico migrado de DATOSAER.DBF (datosaer.csv)."""
-    ruta = os.path.join(_DATOS_DIR, "datosaer_actualizado.csv")
-    if not os.path.exists(ruta):
-        ruta = os.path.join(_DATOS_DIR, "datosaer.csv")
-    filas = []
-    if not os.path.exists(ruta):
-        return filas
-    with open(ruta, newline="", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            try:
-                row["SALIDA"] = float(row["SALIDA"])
-                filas.append(row)
-            except (ValueError, KeyError):
-                continue
-    return filas
-
-
-_DATOSAER = _cargar_datosaer()
-
-
-def seleccionar_aerogenerador(potaux: float) -> dict | None:
+def seleccionar_aerogenerador(potaux: float, catalogo: list[dict] | None = None) -> dict | None:
     """Regla GET del KBS: elige el aerogenerador real cuya SALIDA (kW) es la mas
     cercana a la potencia comercial calculada (POTAUX)."""
-    if not _DATOSAER:
+    catalogo = locales.catalogo() if catalogo is None else catalogo
+    if not catalogo:
         return None
-    return min(_DATOSAER, key=lambda r: abs(r["SALIDA"] - potaux))
+    return min(catalogo, key=lambda r: abs(r["SALIDA"] - potaux))
 
 
 def disenar(viento: float, tempe_c: float, altura_m: float, K: float | None = None) -> dict:
@@ -215,19 +178,3 @@ def disenar(viento: float, tempe_c: float, altura_m: float, K: float | None = No
     res["POTAUX_comercial"] = potencia_comercial(res["POTKW"])
     res["aerogenerador"] = seleccionar_aerogenerador(res["POTAUX_comercial"])
     return res
-
-
-if __name__ == "__main__":
-    # Casos de prueba representativos de Imbabura (sierra ecuatoriana, ~2200-2800 m)
-    casos = [
-        ("Sitio bajo viento",  4.0, 14.0, 2200.0),
-        ("Sitio medio",        7.0, 12.0, 2500.0),
-        ("Sitio alto viento", 10.0, 10.0, 2800.0),
-    ]
-    print(f"{'Sitio':<18}{'V':>4}{'T':>5}{'alt':>6}{'rho':>8}{'K':>6}{'C':>7}{'kW':>9}{'comerc':>8}  aerogenerador")
-    for nombre, v, t, a in casos:
-        r = disenar(v, t, a)
-        ag = r["aerogenerador"]
-        modelo = f"{ag['TIPO']} ({ag['SALIDA']} kW, {ag['PALAS']} palas, rotor {ag['ROTOR']} m)" if ag else "-"
-        print(f"{nombre:<18}{v:>4}{t:>5}{a:>6.0f}{r['densidad']:>8.3f}"
-              f"{r['K']:>6.2f}{r['C']:>7.2f}{r['POTKW']:>9.3f}{r['POTAUX_comercial']:>8.2f}  {modelo}")

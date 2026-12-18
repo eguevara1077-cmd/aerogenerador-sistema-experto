@@ -1,10 +1,10 @@
 """Ruta física generalizada del motor: diseño por DIÁMETRO DE ROTOR o por POTENCIA
 OBJETIVO, para reproducir casos utility-scale (p. ej. Parque Eólico Villonaco).
 
-No modifica la ruta legada (`aerogenerador_experto.disenar`): solo reutiliza su densidad
-del aire y su catálogo, más las curvas de potencia reales de `curva_potencia`.
+No modifica la ruta legada (`experto.disenar`): solo reutiliza su densidad
+del aire y su catálogo, más las curvas de potencia reales de `curvas`.
 
-Método (validado en poc_villonaco.py contra Villonaco: 59.1 GWh/año, FP 40.9% vs real ~59/41%):
+Método (validado en herramientas/poc_villonaco.py contra Villonaco: 59.1 GWh/año, FP 40.9% vs real ~59/41%):
   - Distribución de viento: Weibull. Por defecto Rayleigh (k=2) cuando solo se conoce la media
     (el modo tesis k=0.94·√V sobreestima en sitios de viento alto). C = V / Γ(1+1/k).
   - Energía anual (AEP): integra P(v)·f(v) sobre v, ·8760 h.
@@ -15,8 +15,9 @@ Método (validado en poc_villonaco.py contra Villonaco: 59.1 GWh/año, FP 40.9% 
 """
 from math import pi, gamma, exp, sqrt
 
-import aerogenerador_experto as ae
-import curva_potencia as cp
+from . import experto as ae
+from . import curvas as cp
+from ..datos import locales
 
 HORAS_ANIO = 8760.0
 RHO_REF = cp.RHO_REF  # 1.225 kg/m3 (referencia IEC de las curvas de fabricante)
@@ -103,14 +104,10 @@ def disenar_por_rotor(v_media: float, tempe_c: float, altura_m: float,
     return r
 
 
-def _catalogo():
-    return ae._DATOSAER
-
-
 def seleccionar_por_potencia(p_objetivo_kw: float) -> dict | None:
     """Elige del catálogo la máquina cuya potencia nominal (SALIDA) es la más cercana a
     la potencia objetivo. A igual distancia prefiere la de mayor rotor."""
-    cat = _catalogo()
+    cat = locales.catalogo()
     if not cat:
         return None
     return min(cat, key=lambda r: (abs(r["SALIDA"] - p_objetivo_kw), -float(r.get("ROTOR", 0) or 0)))
@@ -137,14 +134,3 @@ def disenar_por_potencia(v_media: float, tempe_c: float, altura_m: float,
     r["p_objetivo_kw"] = p_objetivo_kw
     return r
 
-
-if __name__ == "__main__":
-    # Validación Villonaco: 11 x GW70/1500 (1.5 MW, rotor 70 m), 12.7 m/s, 2700 m.
-    print("== Villonaco por ROTOR (GW70/1500 directo, curva representativa) ==")
-    r = disenar_por_rotor(12.7, 11.0, 2700.0, d_rotor_m=70.0, rated_kw=1500.0,
-                          curva_archivo="GW70-1500.csv", perdidas=0.18, n_turbinas=11)
-    print(f"  método={r['metodo']} rho={r['densidad']:.3f} k={r['k']:.2f} C={r['C']:.2f}")
-    print(f"  AEP/turbina = {r['aep_kwh']/1e6:.2f} GWh/año  FP = {r['factor_planta']*100:.1f}%")
-    print(f"  parque(x{r['n_turbinas']}) = {r['aep_parque_kwh']/1e6:.1f} GWh/año  "
-          f"({r['pot_instalada_kw']/1000:.1f} MW)")
-    print("  (real reportado ~59 GWh/año, FP ~41%)")

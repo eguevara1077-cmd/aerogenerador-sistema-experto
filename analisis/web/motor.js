@@ -268,8 +268,10 @@ function disenarPorPotencia(vMedia, tempC, alturaM, pObjetivoKw, opts = {}) {
   const ag = seleccionarPorPotencia(pObjetivoKw);
   if (!ag) return {aerogenerador: null, error: "catalogo vacio"};
   const curva = (typeof CURVAS !== "undefined") ? CURVAS[ag.tipo] : null;
+  // Cut-in from the catalog (same as diseno_fisico.disenar_por_potencia); 3 m/s if missing.
   const r = disenarPorRotor(vMedia, tempC, alturaM, ag.rotor, ag.kw,
-    {curva, cp: opts.cp, perdidas: opts.perdidas, k: opts.k, nTurbinas: opts.nTurbinas});
+    {curva, cp: opts.cp, cutIn: ag.cut_in || 3, perdidas: opts.perdidas, k: opts.k,
+     nTurbinas: opts.nTurbinas});
   r.aerogenerador = ag;
   r.p_objetivo_kw = pObjetivoKw;
   return r;

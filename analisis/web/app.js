@@ -5,6 +5,8 @@ let sitioSel = SITIOS[0];
 let ultimoResultado = null;
 
 const $ = id => document.getElementById(id);
+// Escapes text from outside sources (user input, APIs, LLM) before it goes into innerHTML.
+const esc = x => String(x ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
 const fmt = (x, d = 2) => (x == null || isNaN(x)) ? "—" : Number(x).toLocaleString("es", {minimumFractionDigits: d, maximumFractionDigits: d});
 const fmt0 = x => (x == null || isNaN(x)) ? "—" : Math.round(x).toLocaleString("es");
 
@@ -147,12 +149,12 @@ async function geocodificar(query, contId, msgId) {
     if (!r.ok) throw new Error("HTTP " + r.status);
     d = await r.json();
   } catch (e) {
-    msg.innerHTML = `No pude buscar en l\u00ednea (${e.message}).`;
+    msg.innerHTML = `No pude buscar en l\u00ednea (${esc(e.message)}).`;
     return false;
   }
-  if (!d.length) { msg.innerHTML = `No encontr\u00e9 \u00ab${q}\u00bb. Prueba con \u00abciudad, pa\u00eds\u00bb.`; return true; }
+  if (!d.length) { msg.innerHTML = `No encontr\u00e9 \u00ab${esc(q)}\u00bb. Prueba con \u00abciudad, pa\u00eds\u00bb.`; return true; }
   if (d.length === 1) { msg.textContent = ""; sincronizar(parseFloat(d[0].lat), parseFloat(d[0].lon), d[0].display_name); return true; }
-  msg.innerHTML = `Varias coincidencias para \u00ab${q}\u00bb, elige una:`;
+  msg.innerHTML = `Varias coincidencias para \u00ab${esc(q)}\u00bb, elige una:`;
   d.forEach(item => {
     const b = document.createElement("div");
     b.textContent = item.display_name;
@@ -218,7 +220,7 @@ async function resolverSitio() {
   for (const [lug, alt] of Object.entries(LUGARES)) {
     if (t.includes(lug)) {
       $("altura").value = alt; fijarNombre(nombre);
-      msg.innerHTML = `Altitud de <b>${nombre}</b>: ${alt} m (gazetteer local, sin conexi\u00f3n). Ajusta el viento y pulsa \u00abCalcular\u00bb.`;
+      msg.innerHTML = `Altitud de <b>${esc(nombre)}</b>: ${alt} m (gazetteer local, sin conexi\u00f3n). Ajusta el viento y pulsa \u00abCalcular\u00bb.`;
       recalcular(); return;
     }
   }
@@ -227,13 +229,13 @@ async function resolverSitio() {
     if (d && d.altura != null && !isNaN(Number(d.altura))) {
       const alt = Math.round(Number(d.altura));
       $("altura").value = alt; fijarNombre(nombre);
-      msg.innerHTML = `Altitud de <b>${nombre}</b>: ${alt} m (inferida por ${d._fuente}).`;
+      msg.innerHTML = `Altitud de <b>${esc(nombre)}</b>: ${alt} m (inferida por ${esc(d._fuente)}).`;
       recalcular();
     } else {
-      msg.innerHTML = `No pude determinar \u00ab${nombre}\u00bb sin conexi\u00f3n. Escribe la altura a mano.`;
+      msg.innerHTML = `No pude determinar \u00ab${esc(nombre)}\u00bb sin conexi\u00f3n. Escribe la altura a mano.`;
     }
   } catch (e) {
-    msg.innerHTML = `Sin conexi\u00f3n y \u00ab${nombre}\u00bb no est\u00e1 en el gazetteer. Escribe la altura a mano.`;
+    msg.innerHTML = `Sin conexi\u00f3n y \u00ab${esc(nombre)}\u00bb no est\u00e1 en el gazetteer. Escribe la altura a mano.`;
   }
 }
 
@@ -285,7 +287,7 @@ async function resolverCoordenadas() {
       `Reanalisis de malla gruesa: tienden a subestimar en terreno complejo; edita si tienes medici\u00f3n local.</span>`;
     recalcular();
   } catch (e) {
-    msg.innerHTML = `No pude consultar las APIs: ${e.message}. Requiere internet y abrir la p\u00e1gina ` +
+    msg.innerHTML = `No pude consultar las APIs: ${esc(e.message)}. Requiere internet y abrir la p\u00e1gina ` +
       `v\u00eda <b>http://localhost:8000</b> (no file://).`;
   }
 }
@@ -514,7 +516,7 @@ function burbuja(quien, html) {
 async function enviarChat() {
   const inp = $("chatInput"), texto = inp.value.trim();
   if (!texto) return;
-  inp.value = ""; burbuja("user", texto);
+  inp.value = ""; burbuja("user", esc(texto));
   const pensando = burbuja("bot", "<i>pensando\u2026</i>");
   let d;
   try { d = await interpretarLLM(texto); } catch (e) { d = interpretarRegex(texto); }
@@ -528,7 +530,7 @@ async function enviarChat() {
   const r = simular(sitio);
   const ag = r.modelo, dis = r.diseno;
   const lugar = d.lugar ? d.lugar[0].toUpperCase() + d.lugar.slice(1) : "el sitio indicado";
-  let resp = `Para <b>${lugar}</b> (viento ${fmt(d.viento,1)} m/s, ${fmt0(d.altura)} m) se recomienda un ` +
+  let resp = `Para <b>${esc(lugar)}</b> (viento ${fmt(d.viento,1)} m/s, ${fmt0(d.altura)} m) se recomienda un ` +
     `<b>${ag.tipo}</b> de ${fmt(ag.kw,1)} kW (${ag.palas} palas, rotor ${fmt(ag.rotor,1)} m).`;
   if (d.intencion === "energia") {
     if (r.tiene_curva) resp += ` Producir\u00eda del orden de <b>${fmt0(r.energia_anual_curva)} kWh/a\u00f1o</b> (factor de planta ${fmt(r.factor_planta*100,0)} %), corregido por altitud.`;
@@ -536,7 +538,7 @@ async function enviarChat() {
   }
   if (notas.length) resp += ` <span style='color:var(--mut)'>[${notas.join("; ")}]</span>`;
   const traza = "<div style='margin-top:8px;font-size:11px;color:var(--mut);border-top:1px solid var(--line);padding-top:6px'>" +
-    `<b>[${d._fuente}]</b> \u2192 viento=${d.viento}, temp=${d.temp}, altura=${d.altura}, intenci\u00f3n=${d.intencion}<br>` +
+    `<b>[${esc(d._fuente)}]</b> \u2192 viento=${d.viento}, temp=${d.temp}, altura=${d.altura}, intenci\u00f3n=${esc(d.intencion)}<br>` +
     `<b>[motor de reglas]</b> \u2192 densidad=${fmt(dis.densidad,3)}, K=${fmt(dis.K,2)}, C=${fmt(dis.C,2)}, potencia=${fmt(dis.POTKW,1)} kW</div>`;
   pensando.innerHTML = resp + traza;
   $("chatLog").scrollTop = $("chatLog").scrollHeight;

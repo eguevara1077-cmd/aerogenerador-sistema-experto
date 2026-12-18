@@ -11,23 +11,20 @@ para hacer visible la incertidumbre del viento (lo mas delicado del analisis):
 En ambas, el viento se extrapola a la altura de buje con la ley de potencia usando el
 alpha medido entre dos alturas (no un valor fijo). Requiere internet.
 
-Uso:
-    python clima_sitio.py <lat> <lon> [altura_buje_m]
-    python clima_sitio.py 0.2333 -78.2667          # Otavalo, buje 30 m
-    python clima_sitio.py -53.16 -70.92 50         # Punta Arenas, buje 50 m
+Uso (desde la carpeta analisis):
+    python -m aerogenerador clima <lat> <lon> [altura_buje_m]
+    python -m aerogenerador clima 0.2333 -78.2667      # Otavalo, buje 30 m
+    python -m aerogenerador clima -53.16 -70.92 50     # Punta Arenas, buje 50 m
 
 Nota honesta: ERA5 (~25 km) y NASA POWER (~55 km) son modelos de malla gruesa; en
-terreno complejo SUBESTIMAN el viento frente a una medicion local (ver validar_miraval.py).
+terreno complejo SUBESTIMAN el viento frente a una medicion local (ver herramientas/validar_miraval.py).
 El Global Wind Atlas (250 m) seria mejor para terreno, pero no ofrece una API de punto
 gratuita: se distribuye como GeoTIFF por pais (ver README). La altitud si es precisa.
 """
 import datetime
 import json
 import math
-import sys
 import urllib.request
-
-import aerogenerador_experto as E
 
 ELEV_URL = "https://api.open-meteo.com/v1/elevation?latitude=%s&longitude=%s"
 ERA5_URL = ("https://archive-api.open-meteo.com/v1/archive?latitude=%s&longitude=%s"
@@ -95,38 +92,3 @@ def resolver_coordenadas(lat, lon, hub_m=30.0, anios=3):
             "era5": fuente_era5(lat, lon, hub_m, ini, fin),
             "power": fuente_power(lat, lon, hub_m)}
 
-
-def _imprimir_fuente(s, altitud, hub_m):
-    r = E.disenar(s["viento_hub"], s["temp"], altitud)
-    ag = r["aerogenerador"]
-    print(f"  [{s['fuente']}] viento {s['v10']:.2f} m/s (10 m) / {s['v_alta']:.2f} ({s['h_alta']} m) "
-          f"-> alpha={s['alpha']:.3f} -> {s['viento_hub']:.2f} m/s a {hub_m:.0f} m | T={s['temp']:.1f} C")
-    print(f"       densidad={r['densidad']:.3f}  potencia={r['POTKW']:.1f} kW  "
-          f"-> {ag['TIPO']} ({ag['SALIDA']} kW)" if ag else "       (sin catalogo)")
-
-
-def main(argv):
-    if len(argv) < 3:
-        print("Uso: python clima_sitio.py <lat> <lon> [altura_buje_m]")
-        return 1
-    lat, lon = float(argv[1]), float(argv[2])
-    hub = float(argv[3]) if len(argv) > 3 else 30.0
-    try:
-        s = resolver_coordenadas(lat, lon, hub)
-    except Exception as e:
-        print("No se pudo consultar las APIs (revisa internet/coordenadas):", e)
-        return 2
-    print(f"Sitio ({lat}, {lon})  -  altitud {s['altitud']:.0f} m s.n.m.  -  buje {hub:.0f} m")
-    print("Dos fuentes independientes de viento (cizalladura real medida entre dos alturas):")
-    _imprimir_fuente(s["era5"], s["altitud"], hub)
-    _imprimir_fuente(s["power"], s["altitud"], hub)
-    dif = abs(s["era5"]["viento_hub"] - s["power"]["viento_hub"])
-    print(f"  Diferencia entre fuentes a {hub:.0f} m: {dif:.2f} m/s "
-          f"(usa el rango como medida de incertidumbre).")
-    print("  Nota: ambas son reanalisis de malla gruesa; en terreno complejo subestiman el")
-    print("  viento real. Valida con medicion local (ver validar_miraval.py).")
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main(sys.argv))
