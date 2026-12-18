@@ -123,9 +123,15 @@ class TestEra5PorAnio(unittest.TestCase):
             return get_original(self, *a, **kw)
         with mock.patch.object(queue.Queue, "get", get_interrumpido):
             with self.assertRaises(KeyboardInterrupt):
-                C._en_paralelo(tarea, list(range(20)), 2, "prueba")
-        time.sleep(0.4)
-        self.assertLessEqual(iniciadas[0], 4)    # only the requests already in flight
+                C._en_paralelo(tarea, list(range(20)), 2, "cancelacion")
+        # Deterministic: wait until the workers stop instead of sleeping a fixed time. With
+        # cancellation they stop after their in-flight task; without it they would drain all 20
+        # queued tasks before stopping, however fast or slow the machine is.
+        trabajadores = [t for t in threading.enumerate() if t.name.startswith("cancelacion-")]
+        for t in trabajadores:
+            t.join(timeout=10)
+        self.assertFalse(any(t.is_alive() for t in trabajadores))
+        self.assertLessEqual(iniciadas[0], 2)    # only the requests already in flight (2 workers)
 
     def test_hilos_de_era5_no_retienen_la_salida(self):
         # After a fail-fast error, requests still in flight must not keep the process alive

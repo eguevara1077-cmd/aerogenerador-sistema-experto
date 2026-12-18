@@ -136,6 +136,64 @@ class TestDecisionDeEscritura(unittest.TestCase):
         self.assertEqual(V.decidir_escritura([], sin_csv=True)[:2], (False, 0))
 
 
+class TestMainDePuntaAPunta(unittest.TestCase):
+    """main() with every download stubbed: exit code and whether the evidence table is written."""
+
+    ESTACIONES = [
+        {"usaf": "000001", "wban": "99999", "nombre": "Sierra A", "region": "sierra", "lat": -0.9, "lon": -78.6, "elev_m": 2800.0},
+        {"usaf": "000002", "wban": "99999", "nombre": "Sierra B", "region": "sierra", "lat": -2.9, "lon": -79.0, "elev_m": 2500.0},
+        {"usaf": "000003", "wban": "99999", "nombre": "Costa C", "region": "costa", "lat": -2.2, "lon": -79.9, "elev_m": 6.0},
+    ]
+
+    def _ejecutar(self, argv, falla=()):
+        import contextlib
+        import io
+        from unittest import mock
+        from aerogenerador.datos import clima_sitio, estaciones_noaa
+
+        def lecturas(usaf, wban, anio):
+            if usaf in falla:
+                raise TimeoutError("NOAA no responde")
+            vs = serie_weibull(4.0, 1.6)  # 8760 hourly values: passes the coverage filter
+            return [((anio, 1 + i // 744, 1 + (i // 24) % 28, i % 24), v) for i, v in enumerate(vs)]
+
+        era5 = {"v10": 2.3, "serie_10m": serie_weibull(2.3, 1.9)}
+        with tempfile.TemporaryDirectory() as tmp:
+            destino = Path(tmp) / "evidencia.csv"
+            with mock.patch.object(estaciones_noaa, "estaciones_validacion", return_value=self.ESTACIONES), \
+                 mock.patch.object(estaciones_noaa, "lecturas_anio", side_effect=lecturas), \
+                 mock.patch.object(clima_sitio, "fuente_era5", return_value=era5), \
+                 mock.patch.object(clima_sitio, "fuente_power", return_value={"v10": 3.0}), \
+                 mock.patch.object(V, "DESTINO", destino), \
+                 contextlib.redirect_stdout(io.StringIO()) as salida:
+                codigo = V.main(argv)
+            return codigo, destino.exists(), salida.getvalue()
+
+    def test_corrida_completa_escribe_y_termina_en_0(self):
+        codigo, escrito, _ = self._ejecutar([])
+        self.assertEqual((codigo, escrito), (0, True))
+
+    def test_corrida_parcial_no_escribe_y_termina_en_1(self):
+        codigo, escrito, salida = self._ejecutar([], falla=("000003",))
+        self.assertEqual((codigo, escrito), (1, False))
+        self.assertIn("000003", salida)
+
+    def test_sin_csv_parcial_no_escribe_y_termina_en_1(self):
+        codigo, escrito, salida = self._ejecutar(["--sin-csv"], falla=("000003",))
+        self.assertEqual((codigo, escrito), (1, False))
+        self.assertNotIn("vuelve a intentarlo", salida)
+
+    def test_sin_csv_completa_no_escribe_y_termina_en_0(self):
+        codigo, escrito, _ = self._ejecutar(["--sin-csv"])
+        self.assertEqual((codigo, escrito), (0, False))
+
+    def test_una_sola_estacion_validada_no_rompe(self):
+        # With only one station left there is nobody to cross-validate against: the run must
+        # still report and refuse to write, not crash.
+        codigo, escrito, salida = self._ejecutar([], falla=("000002", "000003"))
+        self.assertEqual((codigo, escrito), (1, False))
+
+
 class TestComando(unittest.TestCase):
     def test_registrado_en_la_cli(self):
         self.assertIn("validar-estaciones", cli.COMANDOS)
