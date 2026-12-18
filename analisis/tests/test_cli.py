@@ -81,7 +81,7 @@ class TestComandos(unittest.TestCase):
         codigo, out = ejecutar("--version")
         self.assertEqual(codigo, 0)
         self.assertEqual(out.strip(), f"aerogenerador {aerogenerador.__version__}")
-        self.assertEqual(aerogenerador.__version__, "1.0.0")
+        self.assertEqual(aerogenerador.__version__, "1.0.1")
 
     def test_comando_desconocido_falla(self):
         codigo, _ = ejecutar("no-existe")
