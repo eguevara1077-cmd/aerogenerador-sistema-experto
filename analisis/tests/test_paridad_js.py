@@ -22,6 +22,7 @@ from aerogenerador.datos import locales
 from aerogenerador.dominio import curvas as CP
 from aerogenerador.dominio import diseno_fisico as DF
 from aerogenerador.dominio import experto as E
+from aerogenerador.dominio import simulador as S
 
 _WEB = str(rutas.WEB)
 _NODE = shutil.which("node")
@@ -66,6 +67,10 @@ const pick = r => ({metodo: r.metodo, aep_kwh: r.aep_kwh, factor_planta: r.facto
 out.rotor_cp = C.rotor_cp.map(([v, t, a, d, kw]) => pick(disenarPorRotor(v, t, a, d, kw)));
 out.villonaco = pick(disenarPorRotor(12.7, 11, 2700, 70, 1500,
   {curva: CURVAS["GW70/1500"], perdidas: 0.18, nTurbinas: 11}));
+const sim = simular(SITIOS.find(s => s.real));
+out.simulador = {tipo: sim.modelo.tipo, potencia: sim.potencia_nominal, K: sim.diseno.K,
+                 horas: sim.meses.map(m => m.horas), energia: sim.meses.map(m => m.energia),
+                 anual: sim.energia_anual};
 out.potencia = C.potencia.map(([v, t, a, p]) => pick(disenarPorPotencia(v, t, a, p, {perdidas: 0.1})));
 process.stdout.write(JSON.stringify(out));
 """
@@ -165,6 +170,18 @@ class TestParidadJS(unittest.TestCase):
         r = DF.disenar_por_rotor(12.7, 11.0, 2700.0, d_rotor_m=70.0, rated_kw=1500.0,
                                  curva_archivo="GW70-1500.csv", perdidas=0.18, n_turbinas=11)
         self.assertDict(_pick(r), self.js["villonaco"], "Villonaco")
+
+    def test_simulador_miraval(self):
+        # Same station, same recommended turbine, same useful hours and energy in both engines.
+        r = S.simular()
+        js = self.js["simulador"]
+        self.assertEqual(r["aerogenerador"]["TIPO"], js["tipo"])
+        self.assertEqual(r["potencia_nominal_kw"], js["potencia"])
+        self.assertCerca(r["K"], js["K"], "K de Weibull estimado de los datos")
+        self.assertEqual([f["horas_habiles"] for f in r["meses"]], js["horas"])
+        for f, e in zip(r["meses"], js["energia"]):
+            self.assertCerca(f["energia_kwh"], e, f"energia {f['mes']}")
+        self.assertCerca(r["energia_anual_kwh"], js["anual"], "energia anual")
 
     def test_disenar_por_potencia(self):
         for (v, t, a, p), js in zip(CASOS_POTENCIA, self.js["potencia"]):

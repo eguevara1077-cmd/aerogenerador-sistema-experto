@@ -166,7 +166,20 @@ class TestSimulador(unittest.TestCase):
         self.assertEqual(r["altura_m"], 2500.0)
         self.assertEqual(r["lecturas_descartadas"], 6)
         self.assertEqual(len(r["meses"]), 12)
-        self.assertAlmostEqual(r["energia_anual_kwh"], 42319.38, delta=1.0)
+        # Theoretical energy uses the REAL turbine's rated power (the one the expert
+        # recommends), not the abstract commercial power POTAUX: 5907 useful hours x 5 kW.
+        self.assertEqual(r["aerogenerador"]["TIPO"], "Britwind H5 (R9000)")
+        self.assertEqual(r["potencia_nominal_kw"], 5.0)
+        self.assertAlmostEqual(r["potencia_comercial_kw"], 7.16, places=2)
+        self.assertEqual(sum(f["horas_habiles"] for f in r["meses"]), 5907)
+        self.assertAlmostEqual(r["energia_anual_kwh"], 29535.0, places=6)
+
+    def test_sin_catalogo_usa_la_potencia_comercial(self):
+        from unittest import mock
+        with mock.patch.object(locales, "catalogo", return_value=[]):
+            r = S.simular()
+        self.assertIsNone(r["aerogenerador"])
+        self.assertEqual(r["potencia_nominal_kw"], r["potencia_comercial_kw"])
 
 
 if __name__ == "__main__":

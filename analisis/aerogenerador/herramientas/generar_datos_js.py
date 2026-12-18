@@ -8,8 +8,8 @@ same reference data the Python engine uses is serialized into JavaScript constan
     DENSID    air density table      <- datos/densid.csv
     CURVAS    power curves           <- datos/curvas_potencia/*.csv (models in CURVA_DE)
     SITIOS    map sites              <- datos/sitios_mapa.csv; the "real" site (Miraval) gets
-                                        its monthly means, useful hours and wind histogram
-                                        from the hourly readings (datos/anemometrico.csv)
+                                        its monthly means, useful hours, wind histogram and
+                                        Weibull K from the hourly readings (datos/anemometrico.csv)
 
 Usage (from the analisis folder):
     python -m aerogenerador generar-datos-js           # rewrite web/datos.js
@@ -21,6 +21,7 @@ import json
 
 from .. import rutas
 from ..datos import locales
+from ..dominio import experto
 
 CABECERA = "// Generado automaticamente desde analisis/datos/*.csv — no editar a mano\n" \
            "// Regenerar con: python -m aerogenerador generar-datos-js\n"
@@ -73,6 +74,8 @@ def _sitios() -> list[dict]:
                 s["temp"] = round(sum(temps) / len(temps), 1)
                 s["altura"] = int(float(row["altura"]))
                 s["meses"] = _meses_medidos(por_mes)
+                # Weibull K from the real dispersion, the same estimate dominio.simulador uses
+                s["K"] = experto.k_desde_datos([r["v"] for r in todas])
             else:
                 s["v_anual"] = float(row["v_anual"])
                 s["temp"] = float(row["temp"])

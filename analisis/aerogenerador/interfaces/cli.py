@@ -63,6 +63,7 @@ def cmd_simular(argv):
     print("Temperatura media      : %.1f °C (altura %.0f m)" % (r["temperatura_c"], r["altura_m"]))
     print("Lecturas descartadas   : %d (errores de sensor)" % r["lecturas_descartadas"])
     print("Potencia nominal       : %.2f kW" % r["potencia_nominal_kw"])
+    print("Potencia del experto   : %.2f kW (comercial, reglas Rango1..51)" % r["potencia_comercial_kw"])
     if ag:
         print("Aerogenerador sugerido : %s (%s kW, %s palas, rotor %s m, torre %s m)"
               % (ag["TIPO"], ag["SALIDA"], ag["PALAS"], ag["ROTOR"], ag["TORRE"]))

@@ -143,7 +143,7 @@ completo y verificado en Python, bajo `analisis/`:
 | Archivo | Rol |
 |---|---|
 | `aerogenerador/dominio/experto.py` | Motor del experto: densidad (tabla real interpolada), Weibull(K,C), integración de potencia, 51 rangos y **selección del aerogenerador real** del catálogo. |
-| `aerogenerador/dominio/simulador.py` | Simulador de energía anual: media mensual, horas hábiles (V≥3), energía mensual y anual. |
+| `aerogenerador/dominio/simulador.py` | Simulador de energía anual: media mensual, horas hábiles (3 ≤ V ≤ 25 m/s) y energía mensual y anual con la **potencia nominal de la turbina recomendada** (igual que la web). |
 | `datos/datosaer.csv` | Catálogo de **45 aerogeneradores reales** migrado de `DATOSAER.DBF` (modelo, kW, palas, rotor, torre). |
 | `datos/densid.csv` | Tabla de **densidad** (41 alturas × 7 temperaturas) migrada de `DENSID.DBF`. |
 | `datos/anemometrico.csv` | Muestra ilustrativa de lecturas horarias (esquema idéntico a `MIRAVAL.MDB`). |

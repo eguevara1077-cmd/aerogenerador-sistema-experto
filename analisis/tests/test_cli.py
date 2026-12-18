@@ -43,7 +43,8 @@ class TestComandos(unittest.TestCase):
         codigo, out = ejecutar("simular")
         self.assertEqual(codigo, 0)
         self.assertIn("datos reales 1999", out)
-        self.assertIn("42319.4", out)
+        self.assertIn("29535.0", out)
+        self.assertIn("Potencia nominal       : 5.00 kW", out)
 
     def test_simular_otra_estacion(self):
         codigo, out = ejecutar("simular", str(rutas.DATOS / "estacion_ejemplo.csv"), "2000")
