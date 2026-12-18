@@ -21,12 +21,70 @@ def serie_weibull(media: float, k: float, n: int = 8760) -> list[float]:
 ESTACION = {"usaf": "000001", "nombre": "Sintetica", "region": "sierra", "elev_m": 2500.0}
 
 
+def con_horas(vs, anio=2023):
+    """Attach real (year, month, day, hour) keys to a value series: consecutive hours of `anio`
+    (and the following years if the series is longer), so every hour is equally sampled."""
+    import datetime
+    t0 = datetime.datetime(anio, 1, 1)
+    claves = [(t0 + datetime.timedelta(hours=i)) for i in range(len(vs))]
+    return [((c.year, c.month, c.day, c.hour), v) for c, v in zip(claves, vs)]
+
+
+class TestSesgoDiurno(unittest.TestCase):
+    """Night hours (00-11 UTC, calm: 1 m/s) sampled 1 day in 5, day hours (5 m/s) every day:
+    the simple mean is pulled towards the daytime; the hour-balanced mean is exactly 3 m/s."""
+
+    @staticmethod
+    def lecturas_sesgadas():
+        import datetime
+        out = []
+        for d in range(365):
+            f = datetime.date(2023, 1, 1) + datetime.timedelta(days=d)
+            for h in range(24):
+                noche = h < 12
+                if noche and d % 5:
+                    continue
+                out.append(((f.year, f.month, f.day, h), 1.0 if noche else 5.0))
+        return out
+
+    def test_media_equilibrada_quita_el_sesgo(self):
+        lecturas = self.lecturas_sesgadas()
+        r = V.estadisticas_equilibradas(lecturas)
+        self.assertAlmostEqual(r["media"], 3.0)
+        self.assertGreater(r["media_simple"], 4.0)          # 2/3 weight on 5, ~1/6 on 1
+        self.assertAlmostEqual(r["sesgo_pct"], (r["media_simple"] / 3.0 - 1) * 100)
+
+    def test_pesos_por_hora_igualan_cada_hora(self):
+        lecturas = self.lecturas_sesgadas()
+        pesos = V.pesos_por_hora(lecturas)
+        por_hora = {}
+        for ((_, _, _, h), _), w in zip(lecturas, pesos):
+            por_hora[h] = por_hora.get(h, 0.0) + w
+        self.assertAlmostEqual(min(por_hora.values()), max(por_hora.values()))
+        self.assertAlmostEqual(sum(pesos), len(lecturas))   # mean weight 1
+
+    def test_validar_estacion_usa_la_media_equilibrada(self):
+        lecturas = self.lecturas_sesgadas()
+        era5 = {"v10": 2.0, "serie_10m": serie_weibull(2.0, 2.0)}
+        fila = V.validar_estacion(ESTACION, {2023: lecturas}, era5, {"v10": 3.0})
+        self.assertAlmostEqual(fila["v_medido"], 3.0)
+        self.assertAlmostEqual(fila["factor_era5"], 1.5)
+        self.assertGreater(fila["sesgo_muestreo_pct"], 30)
+        self.assertEqual(fila["anios"], "2023")
+
+    def test_formato_de_anios(self):
+        self.assertEqual(V.formato_anios([2022]), "2022")
+        self.assertEqual(V.formato_anios([2022, 2023]), "2022-2023")
+        self.assertEqual(V.formato_anios([2022, 2024]), "2022,2024")
+
+
 class TestValidarEstacion(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         vs = serie_weibull(5.0, 1.5)
         tercio = len(vs) // 3
-        cls.por_anio = {2022: vs[:tercio], 2023: vs[tercio:2 * tercio], 2024: vs[2 * tercio:]}
+        cls.por_anio = {2022: con_horas(vs[:tercio], 2022), 2023: con_horas(vs[tercio:2 * tercio], 2023),
+                        2024: con_horas(vs[2 * tercio:], 2024)}
         era5 = {"v10": 2.5, "serie_10m": serie_weibull(2.5, 2.0)}
         power = {"v10": 4.0}
         cls.fila = V.validar_estacion(ESTACION, cls.por_anio, era5, power)
@@ -62,7 +120,7 @@ class TestResumenYCsv(unittest.TestCase):
 
     def test_escribe_csv_con_todas_las_columnas(self):
         vs = serie_weibull(4.0, 2.0)
-        fila = V.validar_estacion(ESTACION, {2023: vs}, {"v10": 2.0, "serie_10m": vs}, {"v10": 4.0})
+        fila = V.validar_estacion(ESTACION, {2023: con_horas(vs)}, {"v10": 2.0, "serie_10m": vs}, {"v10": 4.0})
         with tempfile.TemporaryDirectory() as tmp:
             destino = Path(tmp) / "val.csv"
             V.escribir_csv([fila], destino)
@@ -109,8 +167,8 @@ class TestEscrituraSegura(unittest.TestCase):
         self.assertEqual(V.estaciones_faltantes([{"usaf": "1"}, {"usaf": "3"}], esperadas), ["2"])
 
     def test_anios_sin_cobertura_suficiente(self):
-        completo = [((2023, 1, 1 + d % 28, h), 3.0) for d in range(365) for h in range(24)]
-        sinoptico = [((2022, 1, 1 + d % 28, h), 3.0) for d in range(365) for h in (0, 6, 12, 18)]
+        completo = con_horas([3.0] * 8760, 2023)
+        sinoptico = [l for l in con_horas([3.0] * 8760, 2022) if l[0][3] in (0, 6, 12, 18)]
         self.assertEqual(V.anios_sin_cobertura({2022: sinoptico, 2023: completo}), [2022])
         self.assertEqual(V.anios_sin_cobertura({2023: completo, 2024: []}), [2024])
 

@@ -18,6 +18,7 @@ Writes the evidence table datos/evidencia_validacion.csv. Requires internet (cac
 import argparse
 import csv
 import statistics
+from collections import Counter
 from math import fsum, sqrt
 
 from .. import rutas
@@ -29,7 +30,7 @@ ANIOS = (2022, 2023, 2024)
 TURBINAS = ("Bergey Excel 10", "Distributed Wind DW20", "Northern Power NPS 100C-24", "Vestas V27")
 METODOS = ("k2", "ktesis", "kmedido", "kera5")
 DESTINO = rutas.DATOS / "evidencia_validacion.csv"
-COLUMNAS = ["usaf", "nombre", "region", "elev_m", "anios", "n_lecturas", "v_medido", "k_medido",
+COLUMNAS = ["usaf", "nombre", "region", "elev_m", "anios", "n_lecturas", "v_medido", "sesgo_muestreo_pct", "k_medido",
             "cv_interanual", "v_era5", "factor_era5", "k_era5", "v_power", "factor_power",
             "err_k2_pct", "err_ktesis_pct", "err_kmedido_pct", "err_kera5_pct"]
 
@@ -38,14 +39,54 @@ def _media(xs):
     return fsum(xs) / len(xs)
 
 
+def pesos_por_hora(lecturas) -> list[float]:
+    """Weight of each reading so that every hour of the day weighs the same (mean weight 1).
+    Stations that miss the calm night hours on many days would otherwise bias the mean wind
+    upwards (measured: Latacunga +13.5 %, Cuenca +10.2 %)."""
+    por_hora = Counter(clave[3] for clave, _ in lecturas)
+    return [len(lecturas) / (len(por_hora) * por_hora[clave[3]]) for clave, _ in lecturas]
+
+
+def _ponderada(vs, pesos):
+    return fsum(v * w for v, w in zip(vs, pesos)) / fsum(pesos)
+
+
+def estadisticas_equilibradas(lecturas) -> dict:
+    """Hour-balanced mean, the simple mean and the sampling bias between them."""
+    vs = [v for _, v in lecturas]
+    pesos = pesos_por_hora(lecturas)
+    media, simple = _ponderada(vs, pesos), _media(vs)
+    return {"media": media, "media_simple": simple, "sesgo_pct": (simple / media - 1) * 100,
+            "velocidades": vs, "pesos": pesos}
+
+
+def formato_anios(anios) -> str:
+    anios = sorted(anios)
+    if len(anios) == 1:
+        return str(anios[0])
+    if anios == list(range(anios[0], anios[-1] + 1)):
+        return f"{anios[0]}-{anios[-1]}"
+    return ",".join(map(str, anios))
+
+
+def energia_real(vs: list[float], tipo: str, pesos=None) -> float:
+    """Annual kWh from the measured series itself (each reading weighted, hour-balanced),
+    with the real power curve at the reference density; readings above 40 m/s are errors."""
+    curva = curvas.cargar_curva(curvas.CURVA_DE[tipo])
+    pesos = pesos or [1.0] * len(vs)
+    validos = [(v, w) for v, w in zip(vs, pesos) if v <= 40]
+    potencia = fsum(curvas.potencia_en(v, curva) * w for v, w in validos) / fsum(w for _, w in validos)
+    return potencia * 8760
+
+
 def error_energia_metodos(vs: list[float], k_medido: float, k_era5: float,
-                          turbinas=TURBINAS) -> dict[str, float]:
+                          turbinas=TURBINAS, pesos=None) -> dict[str, float]:
     """Mean energy error (%) over the turbines of each mean-only shortcut vs the hourly truth."""
-    v_media = _media(vs)
+    v_media = _ponderada(vs, pesos) if pesos else _media(vs)
     ks = {"k2": 2.0, "ktesis": 0.94 * sqrt(v_media), "kmedido": k_medido, "kera5": k_era5}
     errores = {m: [] for m in METODOS}
     for tipo in turbinas:
-        verdad = curvas.energia_anual_por_curva(vs, curvas.CURVA_DE[tipo])["energia_anual_kwh"] * 8760 / len(vs)
+        verdad = energia_real(vs, tipo, pesos)
         if verdad <= 0:
             continue
         energia = energia_weibull(tipo)
@@ -54,23 +95,34 @@ def error_energia_metodos(vs: list[float], k_medido: float, k_era5: float,
     return {m: _media(e) if e else float("nan") for m, e in errores.items()}
 
 
-def validar_estacion(estacion: dict, por_anio: dict[int, list[float]], era5: dict, power: dict) -> dict:
-    """One evidence row from already-downloaded data (measured readings per year, ERA5, POWER)."""
-    vs = [v for anio in sorted(por_anio) for v in por_anio[anio]]
-    v_medido = _media(vs)
-    medias = [_media(por_anio[a]) for a in sorted(por_anio) if por_anio[a]]
-    k_medido = experto.k_desde_datos(vs)
+def validar_estacion(estacion: dict, por_anio: dict[int, list], era5: dict, power: dict) -> dict:
+    """One evidence row from already-downloaded data: measured readings per usable year as
+    [((year, month, day, hour), m/s), ...], and ERA5 / NASA POWER over the same years.
+    Means, k and energy are hour-balanced (every hour of the day weighs the same)."""
+    lecturas = [x for anio in sorted(por_anio) for x in por_anio[anio]]
+    est = estadisticas_equilibradas(lecturas)
+    vs, pesos, v_medido = est["velocidades"], est["pesos"], est["media"]
+    medias = [estadisticas_equilibradas(por_anio[a])["media"] for a in sorted(por_anio) if por_anio[a]]
+    k_medido = experto.k_desde_datos(vs, pesos)
     k_era5 = experto.k_desde_datos(era5["serie_10m"])
-    errores = error_energia_metodos(vs, k_medido, k_era5)
+    errores = error_energia_metodos(vs, k_medido, k_era5, pesos=pesos)
     return {
         "usaf": estacion["usaf"], "nombre": estacion["nombre"], "region": estacion["region"],
-        "elev_m": estacion["elev_m"], "anios": f"{min(por_anio)}-{max(por_anio)}", "n_lecturas": len(vs),
-        "v_medido": v_medido, "k_medido": k_medido,
+        "elev_m": estacion["elev_m"], "anios": formato_anios(por_anio), "n_lecturas": len(vs),
+        "v_medido": v_medido, "sesgo_muestreo_pct": est["sesgo_pct"], "k_medido": k_medido,
         "cv_interanual": statistics.pstdev(medias) / v_medido if len(medias) > 1 else 0.0,
         "v_era5": era5["v10"], "factor_era5": v_medido / era5["v10"], "k_era5": k_era5,
         "v_power": power["v10"], "factor_power": v_medido / power["v10"],
         **{f"err_{m}_pct": errores[m] for m in METODOS},
     }
+
+
+def era5_de_anios(lat: float, lon: float, anios: list[int]) -> dict:
+    """ERA5 10 m over exactly the given years (they may not be contiguous): mean and series."""
+    serie = []
+    for anio in sorted(anios):
+        serie += clima_sitio.fuente_era5(lat, lon, 10.0, anio, anio)["serie_10m"]
+    return {"v10": fsum(serie) / len(serie), "serie_10m": serie}
 
 
 def energia_weibull(tipo: str):
@@ -111,9 +163,11 @@ def verificacion_cruzada(filas: list[dict], series: dict[str, list[float]],
             continue  # no other station in its region: cannot be predicted
         corr = incertidumbre.correccion_era5(altura, cal)
         k, sigma_k = incertidumbre.k_regional(altura, cal)
-        vs = series[f["usaf"]]
+        serie = series[f["usaf"]]
+        # (velocities, hour-balancing weights) or, for already balanced data, a plain list
+        vs, pesos = serie if isinstance(serie, tuple) else (serie, None)
         for tipo in turbinas:
-            verdad = curvas.energia_anual_por_curva(vs, curvas.CURVA_DE[tipo])["energia_anual_kwh"] * 8760 / len(vs)
+            verdad = energia_real(vs, tipo, pesos)
             r = incertidumbre.rango_energia(energia_weibull(tipo), float(f["v_era5"]) * corr["factor"], k,
                                             corr["sigma_ln"], corr["t"], sigma_k)
             casos.append({"estacion": f["nombre"], "turbina": tipo, "real": verdad, **r,
@@ -154,19 +208,24 @@ def main(argv=None):
             print(f"    no se pudo descargar la medicion NOAA ({ex}); se omite")
             continue
         sin_cobertura = anios_sin_cobertura(lecturas)
+        utiles = [anio for anio in ANIOS if anio not in sin_cobertura]
         if sin_cobertura:
-            print(f"    cobertura insuficiente en {sin_cobertura} (filtro: mitad de las horas y "
-                  f">= {estaciones_noaa.HORAS_DISTINTAS_MIN} horas UTC distintas); se omite")
+            print(f"    se descartan {sin_cobertura}: alguna hora del dia falta en mas del "
+                  f"{(1 - estaciones_noaa.FRACCION_HORA_MIN) * 100:.0f} % de los dias (o hay menos de la mitad de las horas)")
+        if not utiles:
+            print("    ningun anio con cobertura suficiente; se omite")
             continue
-        por_anio = {anio: [v for _, v in lecturas[anio]] for anio in ANIOS}
+        por_anio = {anio: lecturas[anio] for anio in utiles}
         try:
-            era5 = clima_sitio.fuente_era5(e["lat"], e["lon"], 10.0, ANIOS[0], ANIOS[-1])
+            era5 = era5_de_anios(e["lat"], e["lon"], utiles)   # same years as the measurement
             power = clima_sitio.fuente_power(e["lat"], e["lon"], 10.0)
         except Exception as ex:
             print(f"    no se pudo consultar ERA5 / NASA POWER ({ex}); se omite")
             continue
-        filas.append(validar_estacion(e, por_anio, era5, power))
-        series[e["usaf"]] = [v for anio in ANIOS for v in por_anio[anio]]
+        fila = validar_estacion(e, por_anio, era5, power)
+        filas.append(fila)
+        est = estadisticas_equilibradas([x for anio in utiles for x in por_anio[anio]])
+        series[e["usaf"]] = (est["velocidades"], est["pesos"])
     if not filas:
         print("No se pudo validar ninguna estacion (revisa internet).")
         return 2

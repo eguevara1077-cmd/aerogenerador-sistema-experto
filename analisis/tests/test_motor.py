@@ -76,6 +76,22 @@ class TestKDesdeDatos(unittest.TestCase):
         self.assertAlmostEqual(k, 1.8231, places=4)
 
 
+class TestKPonderado(unittest.TestCase):
+    def test_pesos_iguales_dan_el_mismo_k(self):
+        vs = [1.0, 2.0, 3.5, 4.0, 6.0, 2.5, 3.0, 5.0, 7.5, 1.5, 4.5, 2.0]
+        self.assertAlmostEqual(E.k_desde_datos(vs, [1.0] * len(vs)), E.k_desde_datos(vs), places=12)
+        self.assertAlmostEqual(E.k_desde_datos(vs, [3.0] * len(vs)), E.k_desde_datos(vs), places=12)
+
+    def test_peso_doble_equivale_a_duplicar_la_lectura(self):
+        vs = [1.0, 2.0, 3.5, 4.0, 6.0, 2.5, 3.0, 5.0, 7.5, 1.5, 4.5, 2.0]
+        pesos = [2.0] * 4 + [1.0] * 8
+        self.assertAlmostEqual(E.k_desde_datos(vs, pesos), E.k_desde_datos(vs + vs[:4]), places=12)
+
+    def test_pesos_de_otra_longitud_es_error(self):
+        with self.assertRaises(ValueError):
+            E.k_desde_datos([1.0] * 12, [1.0] * 11)
+
+
 class TestPotenciaComercial(unittest.TestCase):
     def test_rangos_representativos(self):
         self.assertEqual(E.potencia_comercial(7.0), 4.0)
