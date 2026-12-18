@@ -125,12 +125,14 @@ class TestDecisionDeEscritura(unittest.TestCase):
         self.assertIn("842030", mensaje)
         self.assertIn("se conserva", mensaje)
 
-    def test_sin_csv_es_solo_diagnostico(self):
-        # --sin-csv never writes: a partial run is reported, not treated as a failed write.
+    def test_sin_csv_es_diagnostico_pero_una_corrida_parcial_sigue_fallando(self):
+        # --sin-csv never writes, so it does not talk about overwriting or retrying; a run with
+        # missing stations still exits non-zero so scripts and CI can detect incomplete data.
         escribir, codigo, mensaje = V.decidir_escritura(["842030"], sin_csv=True)
-        self.assertEqual((escribir, codigo), (False, 0))
+        self.assertEqual((escribir, codigo), (False, 1))
         self.assertIn("842030", mensaje)
         self.assertNotIn("vuelve a intentarlo", mensaje)
+        self.assertNotIn("No se reescribe", mensaje)
         self.assertEqual(V.decidir_escritura([], sin_csv=True)[:2], (False, 0))
 
 

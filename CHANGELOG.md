@@ -34,6 +34,8 @@ herramienta de pre-dimensionamiento eólico **validada con mediciones** y con **
   web): Miraval pasa de 42 319 a 29 535 kWh.
 - ERA5 se consulta **un año por petición, en paralelo** (máximo 4): un punto nuevo tarda ~20 s
   en vez de 3-5 minutos.
+- `validar-estaciones`: una corrida con estaciones faltantes **nunca reescribe la calibración** y
+  termina con código 1, también con `--sin-csv` (que solo informa y nunca escribe).
 
 ### Corregido
 - La web ignoraba la velocidad de arranque del catálogo en el modelo Cp.

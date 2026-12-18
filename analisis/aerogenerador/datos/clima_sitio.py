@@ -89,15 +89,18 @@ def _en_paralelo(funcion, tareas, max_hilos, nombre):
     for n in range(min(max_hilos, len(tareas))):
         threading.Thread(target=trabajador, name=f"{nombre}-{n}", daemon=True).start()
     resultados = {}
-    while len(resultados) < len(tareas):
-        try:
-            i, ok, valor = hechos.get(timeout=0.5)  # timeout keeps Ctrl+C responsive
-        except queue.Empty:
-            continue
-        if not ok:
-            cancelado.set()
-            raise valor
-        resultados[i] = valor
+    try:
+        while len(resultados) < len(tareas):
+            try:
+                i, ok, valor = hechos.get(timeout=0.5)  # timeout keeps Ctrl+C responsive
+            except queue.Empty:
+                continue
+            if not ok:
+                raise valor
+            resultados[i] = valor
+    except BaseException:
+        cancelado.set()  # worker error or caller interrupted: stop taking queued tasks
+        raise
     return [resultados[i] for i in range(len(tareas))]
 
 

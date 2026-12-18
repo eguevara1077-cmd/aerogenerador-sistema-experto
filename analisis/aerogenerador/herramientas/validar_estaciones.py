@@ -205,11 +205,13 @@ def main(argv=None):
 
 def decidir_escritura(faltan: list[str], sin_csv: bool) -> tuple[bool, int, str]:
     """(write the evidence table?, exit code, message). A partial run never replaces the
-    calibration; with --sin-csv nothing is written, so a partial run is only reported."""
+    calibration and always exits 1 (incomplete data must be detectable by scripts/CI); with
+    --sin-csv nothing is written, so the message does not talk about overwriting or retrying."""
     nombre = DESTINO.relative_to(rutas.RAIZ)
     if sin_csv:
-        nota = f" Faltan las estaciones {faltan}." if faltan else ""
-        return False, 0, f"--sin-csv: no se escribe {nombre}.{nota}"
+        if faltan:
+            return False, 1, f"--sin-csv: no se escribe {nombre}. Corrida incompleta: faltan las estaciones {faltan}."
+        return False, 0, f"--sin-csv: no se escribe {nombre}."
     if faltan:
         return False, 1, (f"No se reescribe {nombre}: faltan las estaciones {faltan}. "
                           "La calibracion vigente se conserva; vuelve a intentarlo.")

@@ -103,6 +103,30 @@ class TestEra5PorAnio(unittest.TestCase):
             C.fuente_era5(0.0, 0.0, 30.0, 2000, 2011)  # 12 years
         self.assertEqual(maximo[0], C.ERA5_MAX_PARALELO)
 
+    def test_interrupcion_cancela_los_anios_en_cola(self):
+        # If the caller is interrupted (Ctrl+C) while waiting, queued years must not keep being
+        # requested in the background (matters in a long-lived process such as the web server).
+        import queue
+        import time
+        iniciadas, lock = [0], threading.Lock()
+
+        def tarea(_):
+            with lock:
+                iniciadas[0] += 1
+            time.sleep(0.05)
+            return 0
+        get_original = queue.Queue.get
+
+        def get_interrumpido(self, *a, **kw):
+            if kw.get("timeout") == 0.5:          # only the caller's wait uses this timeout
+                raise KeyboardInterrupt
+            return get_original(self, *a, **kw)
+        with mock.patch.object(queue.Queue, "get", get_interrumpido):
+            with self.assertRaises(KeyboardInterrupt):
+                C._en_paralelo(tarea, list(range(20)), 2, "prueba")
+        time.sleep(0.4)
+        self.assertLessEqual(iniciadas[0], 4)    # only the requests already in flight
+
     def test_hilos_de_era5_no_retienen_la_salida(self):
         # After a fail-fast error, requests still in flight must not keep the process alive
         # (daemon threads), so the CLI exits right after printing the error.
