@@ -80,21 +80,72 @@ class TestEra5PorAnio(unittest.TestCase):
     def test_consultas_simultaneas_y_acotadas(self):
         # Requests overlap (concurrency) but never more than ERA5_MAX_PARALELO at once,
         # so a long range does not flood Open-Meteo (HTTP 429).
+        # Deterministic: the first ERA5_MAX_PARALELO requests wait on a barrier that only opens
+        # when all of them are running at the same time (a sequential version breaks it).
         import time
         activos, maximo, lock = [0], [0], threading.Lock()
+        barrera = threading.Barrier(C.ERA5_MAX_PARALELO, timeout=5)
+        llamadas = [0]
 
         def get(url, timeout=40):
             with lock:
                 activos[0] += 1
                 maximo[0] = max(maximo[0], activos[0])
-            time.sleep(0.05)
+                llamadas[0] += 1
+                primera_ola = llamadas[0] <= C.ERA5_MAX_PARALELO
+            if primera_ola:
+                barrera.wait()          # raises BrokenBarrierError if requests do not overlap
+            time.sleep(0.01)
             with lock:
                 activos[0] -= 1
             return _respuesta_era5(0, 1.0, 2.0, 10.0)
         with mock.patch.object(C, "_get", side_effect=get):
             C.fuente_era5(0.0, 0.0, 30.0, 2000, 2011)  # 12 years
-        self.assertGreater(maximo[0], 1)
-        self.assertLessEqual(maximo[0], C.ERA5_MAX_PARALELO)
+        self.assertEqual(maximo[0], C.ERA5_MAX_PARALELO)
+
+    def test_interrupcion_cancela_los_anios_en_cola(self):
+        # If the caller is interrupted (Ctrl+C) while waiting, queued years must not keep being
+        # requested in the background (matters in a long-lived process such as the web server).
+        import queue
+        import time
+        iniciadas, lock = [0], threading.Lock()
+
+        def tarea(_):
+            with lock:
+                iniciadas[0] += 1
+            time.sleep(0.05)
+            return 0
+        get_original = queue.Queue.get
+
+        def get_interrumpido(self, *a, **kw):
+            if kw.get("timeout") == 0.5:          # only the caller's wait uses this timeout
+                raise KeyboardInterrupt
+            return get_original(self, *a, **kw)
+        with mock.patch.object(queue.Queue, "get", get_interrumpido):
+            with self.assertRaises(KeyboardInterrupt):
+                C._en_paralelo(tarea, list(range(20)), 2, "prueba")
+        time.sleep(0.4)
+        self.assertLessEqual(iniciadas[0], 4)    # only the requests already in flight
+
+    def test_hilos_de_era5_no_retienen_la_salida(self):
+        # After a fail-fast error, requests still in flight must not keep the process alive
+        # (daemon threads), so the CLI exits right after printing the error.
+        liberar = threading.Event()
+
+        def get(url, timeout=40):
+            if "start_date=2023" in url:
+                raise TimeoutError("ERA5 2023 no responde")
+            liberar.wait(5)
+            return _respuesta_era5(0, 1.0, 2.0, 10.0)
+        try:
+            with mock.patch.object(C, "_get", side_effect=get):
+                with self.assertRaises(TimeoutError):
+                    C.fuente_era5(0.0, 0.0, 30.0, 2023, 2025)
+                vivos = [t for t in threading.enumerate() if t.name.startswith("era5-")]
+                self.assertTrue(vivos, "the slow requests should still be running")
+                self.assertTrue(all(t.daemon for t in vivos))
+        finally:
+            liberar.set()
 
     def test_un_anio_que_falla_corta_sin_esperar_a_los_demas(self):
         import time

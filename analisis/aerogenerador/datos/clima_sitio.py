@@ -25,7 +25,8 @@ import datetime
 import json
 import math
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor, as_completed
+import queue
+import threading
 from math import fsum
 
 ELEV_URL = "https://api.open-meteo.com/v1/elevation?latitude=%s&longitude=%s"
@@ -64,6 +65,45 @@ ERA5_TIMEOUT = 90  # seconds per one-year request (a cold one answers in ~11 s)
 ERA5_MAX_PARALELO = 4  # simultaneous one-year requests at most
 
 
+def _en_paralelo(funcion, tareas, max_hilos, nombre):
+    """funcion(t) for every task in DAEMON threads, at most `max_hilos` at once (no flood of
+    simultaneous requests -> HTTP 429). Results come back in task order. The first error is
+    raised at once (fail fast): queued tasks are dropped, and requests already in flight are
+    daemon threads, so they never keep the process alive after the error is reported."""
+    pendientes, hechos = queue.Queue(), queue.Queue()
+    for i, t in enumerate(tareas):
+        pendientes.put((i, t))
+    cancelado = threading.Event()
+
+    def trabajador():
+        while not cancelado.is_set():
+            try:
+                i, t = pendientes.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                hechos.put((i, True, funcion(t)))
+            except BaseException as e:  # reported to the caller, which re-raises it
+                hechos.put((i, False, e))
+
+    for n in range(min(max_hilos, len(tareas))):
+        threading.Thread(target=trabajador, name=f"{nombre}-{n}", daemon=True).start()
+    resultados = {}
+    try:
+        while len(resultados) < len(tareas):
+            try:
+                i, ok, valor = hechos.get(timeout=0.5)  # timeout keeps Ctrl+C responsive
+            except queue.Empty:
+                continue
+            if not ok:
+                raise valor
+            resultados[i] = valor
+    except BaseException:
+        cancelado.set()  # worker error or caller interrupted: stop taking queued tasks
+        raise
+    return [resultados[i] for i in range(len(tareas))]
+
+
 def _era5_anio(lat, lon, anio):
     """One calendar year of hourly ERA5 (wind 10 m, wind 100 m, temperature)."""
     h = _get(ERA5_URL % (lat, lon, f"{anio}-01-01", f"{anio}-12-31"), timeout=ERA5_TIMEOUT)["hourly"]
@@ -78,19 +118,7 @@ def fuente_era5(lat, lon, hub_m, anio_ini, anio_fin):
     if anio_fin < anio_ini:
         raise ValueError(f"ERA5: rango de anios invalido ({anio_ini}-{anio_fin})")
     anios = list(range(anio_ini, anio_fin + 1))
-    # Bounded fan-out (no flood of simultaneous requests -> HTTP 429), and fail fast: the
-    # first year that fails raises at once instead of waiting for the slow siblings.
-    pool = ThreadPoolExecutor(max_workers=min(len(anios), ERA5_MAX_PARALELO))
-    try:
-        futuros = {pool.submit(_era5_anio, lat, lon, a): a for a in anios}
-        por_anio = {}
-        for f in as_completed(futuros):
-            por_anio[futuros[f]] = f.result()
-    except BaseException:
-        pool.shutdown(wait=False, cancel_futures=True)
-        raise
-    pool.shutdown(wait=True)
-    partes = [por_anio[a] for a in anios]
+    partes = _en_paralelo(lambda a: _era5_anio(lat, lon, a), anios, ERA5_MAX_PARALELO, "era5")
     w10 = [x for p in partes for x in p[0]]
     w100 = [x for p in partes for x in p[1]]
     t = [x for p in partes for x in p[2]]

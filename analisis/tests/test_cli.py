@@ -76,6 +76,13 @@ class TestComandos(unittest.TestCase):
         self.assertIn("[neuronal:simulada]", out)
         self.assertIn("Bergey Excel 10", out)
 
+    def test_version(self):
+        import aerogenerador
+        codigo, out = ejecutar("--version")
+        self.assertEqual(codigo, 0)
+        self.assertEqual(out.strip(), f"aerogenerador {aerogenerador.__version__}")
+        self.assertEqual(aerogenerador.__version__, "1.0.0")
+
     def test_comando_desconocido_falla(self):
         codigo, _ = ejecutar("no-existe")
         self.assertEqual(codigo, 2)

@@ -82,6 +82,16 @@ class TestDescargaConCache(unittest.TestCase):
                 N.lecturas_anio("841170", "99999", 2023, cache=self.cache)
         self.assertEqual(list(self.cache.iterdir()), [])
 
+    def test_escritura_fallida_no_deja_temporal(self):
+        respuesta = mock.MagicMock()
+        respuesta.__enter__.return_value.read.return_value = gzip.compress(MUESTRA.encode())
+        # the temporary file is written, then the rename fails (e.g. disk full / locked file)
+        with mock.patch.object(N.urllib.request, "urlopen", return_value=respuesta), \
+             mock.patch.object(N.os, "replace", side_effect=OSError("disco lleno")):
+            with self.assertRaises(OSError):
+                N.lecturas_anio("841170", "99999", 2023, cache=self.cache)
+        self.assertEqual([p.name for p in self.cache.iterdir()], [])
+
     def test_estaciones_de_validacion(self):
         est = N.estaciones_validacion()
         self.assertEqual({e["usaf"] for e in est}, {"840725", "842030", "841170", "841230", "842390"})

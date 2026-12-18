@@ -60,8 +60,11 @@ def _descargar(usaf: str, wban: str, anio: int, archivo: Path, timeout: int):
         datos = r.read()
     archivo.parent.mkdir(parents=True, exist_ok=True)
     temporal = archivo.with_name(archivo.name + ".tmp")
-    temporal.write_bytes(datos)
-    os.replace(temporal, archivo)
+    try:
+        temporal.write_bytes(datos)
+        os.replace(temporal, archivo)
+    finally:
+        temporal.unlink(missing_ok=True)  # no stray temporary file if anything failed
 
 
 def lecturas_anio(usaf: str, wban: str, anio: int, cache: Path = CACHE, timeout: int = 60):
