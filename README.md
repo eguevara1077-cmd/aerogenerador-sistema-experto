@@ -12,6 +12,24 @@ Expertos"** (Universidad Técnica del Norte, Ibarra, Ecuador, **2000**).
 
 ---
 
+## Para qué sirve hoy
+
+**Herramienta abierta de pre-dimensionamiento eólico, validada con mediciones en Ecuador.** Con
+las coordenadas de un sitio (o su viento medio) estima la altitud, el viento corregido, la
+turbina adecuada y la **energía anual como rango P90 / P50 / P10**, en segundos, sin instalar nada.
+
+| Si quieres… | Usa |
+|---|---|
+| Evaluar rápido un sitio en Ecuador | `python -m aerogenerador clima <lat> <lon>` o la web («Resolver por coordenadas») |
+| Simular con tus datos de viento horarios | `python -m aerogenerador simular <tu.csv>` o «Sitio nuevo» en la web |
+| Reproducir la tesis de 2000 (experto + simulador) | `python -m aerogenerador experto`, `simular`, `traza` |
+| Comprobar la calibración con viento medido | `python -m aerogenerador validar-estaciones` |
+| Preguntar en español libre | `python -m aerogenerador asistente` o la pestaña «Asistente IA» |
+
+**Lo que no es:** no reemplaza una campaña de medición en el sitio ni un estudio bancable. Sirve
+para descartar o priorizar sitios y dimensionar en primera aproximación; el rango P90–P10 dice
+cuánto puede variar la realidad con datos de reanálisis.
+
 ## De qué se trata
 
 El proyecto original (año 2000) resolvía dos preguntas sobre el potencial eólico de Imbabura:
@@ -74,13 +92,25 @@ python -m aerogenerador servidor    # y abre http://localhost:8000
 
 ## Estado
 
-- **133 pruebas** automatizadas en verde: motor físico, incertidumbre, validación, diseño por rotor/potencia, **paridad
+- **Versión 1.0.0** (`python -m aerogenerador --version`). Cambios por versión en [`CHANGELOG.md`](CHANGELOG.md).
+- **143 pruebas** automatizadas en verde: motor físico, incertidumbre, validación, diseño por rotor/potencia, **paridad
   Python↔JavaScript** (la web da los mismos números que la CLI), `datos.js` al día con los CSV,
   comandos de la CLI y protección del servidor puente. Ejecutar: `cd analisis && python -m unittest`.
 - **Integración continua:** GitHub Actions ejecuta todas las pruebas en Ubuntu y Windows en cada push.
 - Código organizado en capas (`dominio/`, `datos/`, `interfaces/`) dentro del paquete
   `analisis/aerogenerador/`; estructura detallada en [`analisis/README.md`](analisis/README.md#estructura).
 - Sin dependencias obligatorias fuera de la biblioteca estándar de Python 3.10+.
+
+## Hoja de ruta
+
+1. **Más estaciones medidas.** La calibración usa 5 (3 sierra, 2 costa). Torres anemométricas de
+   INAMHI o de proyectos eólicos reducirían el rango P90–P10 y validarían sitios ventosos de
+   cresta (el k regional viene de aeropuertos con poco viento).
+2. **Motor único.** Hoy el cálculo existe en Python y en JavaScript, unidos por pruebas de paridad
+   a 1e-9. Ejecutar el motor de Python en el navegador (Pyodide) eliminaría la duplicación, a
+   cambio de una descarga inicial de ~10 MB y de reescribir la interfaz; se pospone mientras la
+   paridad siga garantizada por pruebas.
+3. **Pruebas de interfaz automatizadas** en la CI (hoy la web se prueba con Chrome en local).
 
 ## Licencia
 

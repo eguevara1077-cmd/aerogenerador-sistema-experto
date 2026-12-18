@@ -265,6 +265,8 @@ def main(argv=None):
         description="Diseño de aerogeneradores: sistema experto + simulador reconstruidos.",
         epilog="comandos:\n" + ayuda + "\n\nAyuda de un comando: python -m aerogenerador <comando> -h",
         formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--version", action="version",
+                   version=f"aerogenerador {importlib.import_module('aerogenerador').__version__}")
     p.add_argument("comando", choices=list(COMANDOS), metavar="comando")
     p.add_argument("args", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
     a = p.parse_args(argv)
