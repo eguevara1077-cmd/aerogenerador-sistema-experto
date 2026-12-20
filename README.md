@@ -92,7 +92,7 @@ python -m aerogenerador servidor    # y abre http://localhost:8000
 
 ## Estado
 
-- **Versión 1.0.1** (`python -m aerogenerador --version`). Cambios por versión en [`CHANGELOG.md`](CHANGELOG.md).
+- **Versión 1.1.0** (`python -m aerogenerador --version`). Cambios por versión en [`CHANGELOG.md`](CHANGELOG.md).
 - **165 pruebas** automatizadas (más una prueba de la web en Chrome) en verde: motor físico, incertidumbre, validación, diseño por rotor/potencia, **paridad
   Python↔JavaScript** (la web da los mismos números que la CLI), `datos.js` al día con los CSV,
   comandos de la CLI y protección del servidor puente. Ejecutar: `cd analisis && python -m unittest`.

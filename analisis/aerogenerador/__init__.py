@@ -10,4 +10,4 @@ Layout:
 Run `python -m aerogenerador --help` from the `analisis` folder.
 """
 
-__version__ = "1.0.1"
+__version__ = "1.1.0"
