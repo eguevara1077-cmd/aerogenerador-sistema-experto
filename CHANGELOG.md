@@ -3,7 +3,7 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versiones según
 [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar]
+## [1.1.0] — 2026-12-20
 
 ### Corregido
 - **Sesgo diurno en la validación.** Latacunga y Cuenca pasaban el filtro de cobertura pero les
@@ -92,6 +92,7 @@ herramienta de pre-dimensionamiento eólico **validada con mediciones** y con **
   simulador (VB6) de la tesis de 2000, con datos reales de Miraval, curvas de potencia reales,
   interfaz web y asistente IA.
 
+[1.1.0]: https://github.com/eguevara1077-cmd/aerogenerador-sistema-experto/releases/tag/v1.1.0
 [1.0.1]: https://github.com/eguevara1077-cmd/aerogenerador-sistema-experto/releases/tag/v1.0.1
 [1.0.0]: https://github.com/eguevara1077-cmd/aerogenerador-sistema-experto/releases/tag/v1.0.0
 [0.1.0]: https://github.com/eguevara1077-cmd/aerogenerador-sistema-experto/commit/3c98326
